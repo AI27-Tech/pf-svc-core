@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 2026-11-30 — Pines de la ola DEC-152: `bff` v0.1.26, `operacion` v0.1.23, `mensajeria` v0.1.12 y contratos tracer.48
+
+**Para quién:** quien despliega `core`. Con estos pines el Administrador activa emergencias y atiende el chat del viaje, el Coordinador lee vehículos y custodios, y el histórico es de solo lectura para el `jefe_operativo` (DEC-152).
+
+**Cambios:**
+- `go.mod`: `bff` `v0.1.25` a `v0.1.26`, `operacion` `v0.1.22` a `v0.1.23`, `mensajeria` `v0.1.11` a `v0.1.12` y contratos `tracer.47` a `tracer.48`. Ningún otro módulo AI27 cambia; sin `replace`. `go build` no pidió renombrar constantes ni ajustar adaptadores.
+- `cmd/core/humo_integration_test.go`: el humo comprueba que el `administrador` lee el chat del viaje por id y la bandeja de trabajo (200) por el cableado real. Con `mensajeria` v0.1.11 la lectura da 403.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `cmd/core/humo_integration_test.go`, `CHANGELOG.md`.
+
 ## 2026-11-25 — Pines: `mensajeria` v0.1.11 y contratos tracer.47
 
 **Para quién:** quien despliega `core`. Sin cambio de comportamiento propio: `core` adopta las guardas de destino de la transferencia de `mensajeria` (DEC-148 #74 a #77).

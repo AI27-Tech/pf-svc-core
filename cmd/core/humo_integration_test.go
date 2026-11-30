@@ -275,6 +275,19 @@ func TestHumoSolicitudHastaViajeAprobadoYConversacion(t *testing.T) {
 	if err := json.Unmarshal(cuerpo, &vista); err != nil || vista.ViajeId != sol.Id || vista.Estado != "abierta" {
 		t.Fatalf("conversación leída = %s; se esperaba abierta con viaje_id %s (conversación %s)", cuerpo, sol.Id, conv)
 	}
+	// 8. DEC-152 #2: el administrador ya no es rechazado en el chat del viaje (con mensajeria v0.1.11 daba 403). La
+	// conversación tipo=viaje nace del evento viaje.creado; se lee por la bandeja
+	// y por id, por el cableado real (bff → adaptador → mensajeria).
+	var convViaje uuid.UUID
+	esperarHasta(t, 15*time.Second, "la conversación tipo=viaje de "+sol.Id.String(), func() bool {
+		return c.QueryRow(ctx, `SELECT id FROM mensajeria.conversacion WHERE viaje_id = $1 AND tipo = 'viaje'`, sol.Id).Scan(&convViaje) == nil
+	})
+	if codigo, cuerpo = h.llamar(t, http.MethodGet, "/api/v1/conversaciones/"+convViaje.String(), "administrador", nil); codigo != http.StatusOK {
+		t.Fatalf("administrador lee el chat del viaje: %d %s", codigo, cuerpo)
+	}
+	if codigo, cuerpo = h.llamar(t, http.MethodGet, "/api/v1/bandeja/trabajo", "administrador", nil); codigo != http.StatusOK {
+		t.Fatalf("administrador lista la bandeja de trabajo: %d %s", codigo, cuerpo)
+	}
 }
 
 func esperarHasta(t *testing.T, plazo time.Duration, que string, ok func() bool) {

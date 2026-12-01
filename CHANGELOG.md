@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-02 — Pin: `bff` v0.1.28 (guarda de rol de `listarGps`, DEC-158)
+
+**Para quién:** quien despliega `core`. `core` adopta la guarda de rol de `listarGps` del `bff` (DEC-158 #1). Sin cambio de código propio.
+
+**Cambios:**
+- `go.mod`: `bff` `v0.1.27` a `v0.1.28` (tag sobre `fc8f95c`). Ningún otro módulo AI27 cambia (contratos `tracer.49`, `operacion` v0.1.24, `mensajeria` v0.1.12, `identidad` v0.1.10, `reportes` v0.1.7, `catalogos` v0.1.8); sin `replace`. `go build` no pidió renombrar constantes ni ajustar adaptadores.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `CHANGELOG.md`.
+
 ## 2026-12-01 — Pines de DEC-157: `operacion` v0.1.24, `bff` v0.1.27 y contratos tracer.49
 
 **Para quién:** quien despliega `core`. `core` adopta la migración `viajes/0009_transicion_actor.sql` de `operacion` (columna `actor_id` en la historia de transiciones, DEC-156) y la cancelación que libera la reserva con el rol `op_asignacion`.

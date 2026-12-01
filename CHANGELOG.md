@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-01 — Pines de DEC-157: `operacion` v0.1.24, `bff` v0.1.27 y contratos tracer.49
+
+**Para quién:** quien despliega `core`. `core` adopta la migración `viajes/0009_transicion_actor.sql` de `operacion` (columna `actor_id` en la historia de transiciones, DEC-156) y la cancelación que libera la reserva con el rol `op_asignacion`.
+
+**Cambios:**
+- `go.mod`: `operacion` `v0.1.23` a `v0.1.24`, `bff` `v0.1.26` a `v0.1.27` y contratos `tracer.48` a `tracer.49`. Ningún otro módulo AI27 cambia; sin `replace`. `go build` no pidió renombrar constantes ni ajustar adaptadores.
+- Verificado sin cambios de código: `cmd/migrate` aplica `0009` (existe `viajes.transicion_viaje.actor_id`), el bootstrap corre limpio dos veces sobre una base vacía y `op_asignacion` conserva `INSERT` en `viajes.transicion_viaje` y `viajes.outbox`, `UPDATE` en `viajes.viaje` y `DELETE` en `asignacion.reserva_recurso`.
+- El humo no ejerce la cancelación ni la liberación de la reserva (no asigna ningún viaje a mano); no se agregó aserción.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `CHANGELOG.md`.
+
 ## 2026-11-30 — Pines de la ola DEC-152: `bff` v0.1.26, `operacion` v0.1.23, `mensajeria` v0.1.12 y contratos tracer.48
 
 **Para quién:** quien despliega `core`. Con estos pines el Administrador activa emergencias y atiende el chat del viaje, el Coordinador lee vehículos y custodios, y el histórico es de solo lectura para el `jefe_operativo` (DEC-152).

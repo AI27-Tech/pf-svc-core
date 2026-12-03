@@ -101,6 +101,10 @@ func (f *catalogosDimFake) ListarGps(context.Context, *catclient.Cursor) (*catcl
 	panic("no debe invocarse en estas pruebas")
 }
 
+func (f *catalogosDimFake) ObtenerUmbralFrescura(context.Context) (*catclient.UmbralFrescura, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
 func (f *catalogosDimFake) ListarValoresCatalogo(context.Context, catclient.TipoCatalogo, *catclient.Cursor) (*catclient.PaginaValoresCatalogo, error) {
 	panic("no debe invocarse en estas pruebas")
 }

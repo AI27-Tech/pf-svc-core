@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-03 — Corrección de revisión: `PROCESAMIENTO_BASE_URL` no filtra credenciales y se valida al arrancar (DEC-159)
+
+**Para quién:** quien despliega `core`. Una `PROCESAMIENTO_BASE_URL` mal formada ya no deja la URL (ni `user:pass@`) en el log de arranque.
+
+**Cambios:**
+- `cmd/core/main.go`: `procesamientoDesdeEnv` devuelve un error fijo ("PROCESAMIENTO_BASE_URL inválida…") sin envolver el de `url.Parse`, que repite la URL cruda. Exige esquema `http`/`https` y host no vacío, así que `tracking:8080` falla al arrancar y no en la primera petición.
+- `cmd/core/wiring_test.go`: pruebas de URL con credenciales (sin `user`, `pass` ni la URL en el error), sin esquema y válida.
+- `.github/workflows/ci.yml`: el comentario de `arch-test` ya no dice que comparte versión con `platform-go` (`arch-test` v0.1.12, `platform-go` v0.1.10).
+
+**Archivos modificados:** `cmd/core/main.go`, `cmd/core/wiring_test.go`, `.github/workflows/ci.yml`, `CHANGELOG.md`.
+
 ## 2026-12-03 — Pin: `bff` v0.1.29 y cableado de tracking (`PROCESAMIENTO_BASE_URL`, DEC-159 corte C)
 
 **Para quién:** quien despliega `core`. `core` sirve las posiciones de la escolta del viaje si se le indica dónde está `tracking`; sin eso, V1 arranca igual.

@@ -20,9 +20,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -492,6 +494,9 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 	return []module{cat, op, rep, msg, front}, idn, nil
 }
 
+// errProcesamientoURL es fijo a propósito: solo nombra la variable, nunca el valor.
+var errProcesamientoURL = errors.New("PROCESAMIENTO_BASE_URL inválida: se espera una URL http/https con host")
+
 // procesamientoDesdeEnv construye el adaptador HTTP hacia tracking (el desplegable
 // que aloja procesamiento, DEC-159) con el presupuesto bff.PresupuestoProcesamiento
 // (I3). Sin URL devuelve nil: tracking es opcional y V1 arranca sin él.
@@ -500,9 +505,15 @@ func procesamientoDesdeEnv(baseURL string, logger *slog.Logger) (bff.Procesamien
 		logger.Warn("PROCESAMIENTO_BASE_URL sin definir: las posiciones del viaje responderán 503 degradado")
 		return nil, nil // nil explícito: un puntero nil tipado rompería el chequeo de bff
 	}
+	// El error de url.Parse trae la URL cruda (con user:pass@ si los hay), así que
+	// ningún error de aquí la repite ni se envuelve con %w.
+	u, err := url.Parse(baseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errProcesamientoURL
+	}
 	a, err := bffhttp.NewProcesamientoHTTP(baseURL, &http.Client{Timeout: bff.PresupuestoProcesamiento})
 	if err != nil {
-		return nil, fmt.Errorf("construir adaptador de procesamiento: %w", err)
+		return nil, errProcesamientoURL
 	}
 	return a, nil
 }

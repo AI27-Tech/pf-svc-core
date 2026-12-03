@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -344,6 +345,27 @@ func TestProcesamientoDesdeEnv(t *testing.T) {
 	p, err = procesamientoDesdeEnv("http://tracking:8080", logger)
 	if err != nil || p == nil {
 		t.Fatalf("con URL: se esperaba adaptador, llegó (%v, %v)", p, err)
+	}
+}
+
+// TestProcesamientoDesdeEnvURLInvalida: el error es fijo y no filtra la URL ni sus
+// credenciales (url.Parse las repite en su mensaje); sin esquema http/https o sin
+// host falla al arrancar, no en la primera petición.
+func TestProcesamientoDesdeEnvURLInvalida(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, u := range []string{"http://user:pass@host:abc/x", "http://us er:pass@h", "tracking:8080", "ftp://tracking", "http://", "/solo/ruta"} {
+		p, err := procesamientoDesdeEnv(u, logger)
+		if err == nil || p != nil {
+			t.Fatalf("%q: se esperaba error, llegó (%v, %v)", u, p, err)
+		}
+		for _, filtrado := range []string{"user", "pass", u} {
+			if strings.Contains(err.Error(), filtrado) {
+				t.Errorf("%q: el error filtra %q: %v", u, filtrado, err)
+			}
+		}
+		if errors.Unwrap(err) != nil {
+			t.Errorf("%q: el error no debe envolver otro", u)
+		}
 	}
 }
 

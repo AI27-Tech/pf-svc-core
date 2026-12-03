@@ -144,7 +144,7 @@ jobs:
         run: git config --global url."https://x-access-token:${GH_PAT}@github.com/".insteadOf "https://github.com/"
       # 5. pf-svc-core es el ÚNICO repo autorizado a requerir otros pf-svc-* y
       #    solo cablea aristas declaradas (00 regla 5). La versión del tool se
-      #    fija a la misma de platform-go en go.mod.
+      #    fija aquí (@vX.Y.Z) y puede diferir de la de platform-go en go.mod.
       - name: arch-test
         run: go run github.com/AI27-Tech/pf-pkg-platform-go/tools/arch-test@v0.1.12 .
 

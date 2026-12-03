@@ -332,3 +332,28 @@ func TestAdministracionConIDPAdmin(t *testing.T) {
 		}
 	}
 }
+
+// TestProcesamientoDesdeEnv cubre el cableado opcional de tracking (DEC-159): sin
+// URL no hay adaptador (nil real, no puntero tipado); con URL sí.
+func TestProcesamientoDesdeEnv(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p, err := procesamientoDesdeEnv("", logger)
+	if err != nil || p != nil {
+		t.Fatalf("sin URL: se esperaba (nil, nil), llegó (%v, %v)", p, err)
+	}
+	p, err = procesamientoDesdeEnv("http://tracking:8080", logger)
+	if err != nil || p == nil {
+		t.Fatalf("con URL: se esperaba adaptador, llegó (%v, %v)", p, err)
+	}
+}
+
+// TestConstruirModulosConYSinProcesamiento verifica que construirModulos arranca
+// con y sin PROCESAMIENTO_BASE_URL.
+func TestConstruirModulosConYSinProcesamiento(t *testing.T) {
+	for _, url := range []string{"", "http://tracking:8080"} {
+		t.Setenv(envProcesamientoBaseURL, url)
+		if ws := workersDe(t, busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{}), true); ws == nil {
+			t.Fatalf("url %q: sin workers", url)
+		}
+	}
+}

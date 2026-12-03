@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-03 — Pin: `bff` v0.1.29 y cableado de tracking (`PROCESAMIENTO_BASE_URL`, DEC-159 corte C)
+
+**Para quién:** quien despliega `core`. `core` sirve las posiciones de la escolta del viaje si se le indica dónde está `tracking`; sin eso, V1 arranca igual.
+
+**Cambios:**
+- `go.mod`: `bff` `v0.1.28` a `v0.1.29` y contratos `tracer.49` a `tracer.51` (los exige `bff`). Ningún otro módulo AI27 cambia; sin `replace`. `go build` no pidió renombrar constantes.
+- `cmd/core/main.go`: nueva variable opcional `PROCESAMIENTO_BASE_URL`. Definida, se cablea `bff.Deps.Procesamiento` con el adaptador HTTP de `bff` y `bff.PresupuestoProcesamiento`. Sin definir, `Deps.Procesamiento` queda nil (la ruta responde 503 `degradado`) y se registra un aviso al arrancar.
+- `.github/workflows/ci.yml`: `arch-test` sube a `v0.1.12` (conoce el cliente de procesamiento heredado vía `bff`).
+- `README.md`: documenta la variable. `cmd/core/wiring_test.go`: pruebas con y sin la variable.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `cmd/core/main.go`, `cmd/core/wiring_test.go`, `.github/workflows/ci.yml`, `README.md`, `CHANGELOG.md`.
+
 ## 2026-12-02 — Pin: `bff` v0.1.28 (guarda de rol de `listarGps`, DEC-158)
 
 **Para quién:** quien despliega `core`. `core` adopta la guarda de rol de `listarGps` del `bff` (DEC-158 #1). Sin cambio de código propio.

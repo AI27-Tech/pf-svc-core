@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -329,6 +330,52 @@ func TestAdministracionConIDPAdmin(t *testing.T) {
 		publico.ServeHTTP(rec, httptest.NewRequest(r.metodo, r.ruta, strings.NewReader("{}")))
 		if rec.Code == http.StatusNotFound || rec.Code == http.StatusNotImplemented {
 			t.Errorf("%s %s = %d; se esperaba una ruta montada y cableada", r.metodo, r.ruta, rec.Code)
+		}
+	}
+}
+
+// TestProcesamientoDesdeEnv cubre el cableado opcional de tracking (DEC-159): sin
+// URL no hay adaptador (nil real, no puntero tipado); con URL sí.
+func TestProcesamientoDesdeEnv(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	p, err := procesamientoDesdeEnv("", logger)
+	if err != nil || p != nil {
+		t.Fatalf("sin URL: se esperaba (nil, nil), llegó (%v, %v)", p, err)
+	}
+	p, err = procesamientoDesdeEnv("http://tracking:8080", logger)
+	if err != nil || p == nil {
+		t.Fatalf("con URL: se esperaba adaptador, llegó (%v, %v)", p, err)
+	}
+}
+
+// TestProcesamientoDesdeEnvURLInvalida: el error es fijo y no filtra la URL ni sus
+// credenciales (url.Parse las repite en su mensaje); sin esquema http/https o sin
+// host falla al arrancar, no en la primera petición.
+func TestProcesamientoDesdeEnvURLInvalida(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, u := range []string{"http://user:pass@host:abc/x", "http://us er:pass@h", "tracking:8080", "ftp://tracking", "http://", "/solo/ruta"} {
+		p, err := procesamientoDesdeEnv(u, logger)
+		if err == nil || p != nil {
+			t.Fatalf("%q: se esperaba error, llegó (%v, %v)", u, p, err)
+		}
+		for _, filtrado := range []string{"user", "pass", u} {
+			if strings.Contains(err.Error(), filtrado) {
+				t.Errorf("%q: el error filtra %q: %v", u, filtrado, err)
+			}
+		}
+		if errors.Unwrap(err) != nil {
+			t.Errorf("%q: el error no debe envolver otro", u)
+		}
+	}
+}
+
+// TestConstruirModulosConYSinProcesamiento verifica que construirModulos arranca
+// con y sin PROCESAMIENTO_BASE_URL.
+func TestConstruirModulosConYSinProcesamiento(t *testing.T) {
+	for _, url := range []string{"", "http://tracking:8080"} {
+		t.Setenv(envProcesamientoBaseURL, url)
+		if ws := workersDe(t, busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{}), true); ws == nil {
+			t.Fatalf("url %q: sin workers", url)
 		}
 	}
 }

@@ -104,6 +104,12 @@ contra el JWKS, expiración, `aud` e `iss`, y exige las tres variables:
 | `JWT_AUDIENCE` | `ai27-internal` (mapper de audiencia del realm) |
 | `JWT_ISSUER` | `<realm>`, p. ej. `https://auth.<dominio>/realms/ai27` |
 
+Variable opcional de tracking (DEC-159 corte C):
+
+| Variable | Valor |
+|---|---|
+| `PROCESAMIENTO_BASE_URL` | URL base del desplegable `tracking` (p. ej. `http://tracking:8080`). Con ella, `bff` sirve las posiciones del viaje por un adaptador HTTP con el presupuesto `bff.PresupuestoProcesamiento` (2 s). Sin ella `core` arranca igual, avisa en el log y esa ruta responde 503 `degradado` |
+
 ```bash
 SERVICE_NAME=core HTTP_ADDR=:8080 \
   JWKS_URL=... JWT_AUDIENCE=ai27-internal JWT_ISSUER=... \

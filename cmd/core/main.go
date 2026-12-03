@@ -20,9 +20,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"time"
 
@@ -36,6 +38,7 @@ import (
 	"github.com/AI27-Tech/pf-pkg-platform-go/worker"
 
 	bff "github.com/AI27-Tech/pf-svc-bff"
+	bffhttp "github.com/AI27-Tech/pf-svc-bff/adapters/http"
 	catalogos "github.com/AI27-Tech/pf-svc-catalogos"
 	"github.com/AI27-Tech/pf-svc-core/internal/adapters"
 	"github.com/AI27-Tech/pf-svc-core/internal/busregistry"
@@ -70,6 +73,9 @@ const (
 	// envMensajeriaDisponibleMinutos es N de DEC-128 en minutos, la misma clave
 	// que lee el cmd de mensajeria; vacío o inválido, 30.
 	envMensajeriaDisponibleMinutos = "MENSAJERIA_DISPONIBLE_MINUTOS"
+	// envProcesamientoBaseURL es la URL del desplegable tracking (DEC-159 corte C).
+	// Es opcional: sin ella la ruta de posiciones del bff responde 503 `degradado`.
+	envProcesamientoBaseURL = "PROCESAMIENTO_BASE_URL"
 )
 
 // rolesDeBD asocia cada clave de entorno a su rol de BD. Es la fuente única de
@@ -464,14 +470,19 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 	// internamente su proyección de tombstones, el consumidor de sesion.revocada
 	// que la alimenta, la frescura, el fallback a identidad y la reconstrucción
 	// por snapshot. Con esto la revocación es efectiva end-to-end.
+	proc, err := procesamientoDesdeEnv(os.Getenv(envProcesamientoBaseURL), logger)
+	if err != nil {
+		return nil, nil, err
+	}
 	front, err := bff.New(bff.Pools{}, bff.Deps{
-		Operacion:   adapters.NewBFFOperacion(op.Consultas()),
-		Identidad:   adapters.NewBFFIdentidad(idn.Consultas()),
-		Catalogos:   adapters.NewBFFCatalogos(cat.Consultas(), cat.Comandos()),
-		Mensajeria:  adapters.NewBFFMensajeria(msg.Emergencias(), msg.Conversaciones()),
-		Reportes:    adapters.NewBFFReportes(rep.Consultas()),
-		Verificador: autenticador,
-		Broadcaster: broadcaster,
+		Procesamiento: proc,
+		Operacion:     adapters.NewBFFOperacion(op.Consultas()),
+		Identidad:     adapters.NewBFFIdentidad(idn.Consultas()),
+		Catalogos:     adapters.NewBFFCatalogos(cat.Consultas(), cat.Comandos()),
+		Mensajeria:    adapters.NewBFFMensajeria(msg.Emergencias(), msg.Conversaciones()),
+		Reportes:      adapters.NewBFFReportes(rep.Consultas()),
+		Verificador:   autenticador,
+		Broadcaster:   broadcaster,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("construir bff: %w", err)
@@ -481,4 +492,28 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 	// identidad va por separado: su Routes tiene otra firma y no se monta
 	// (DEC-137). Entra igual en la recolección de Workers.
 	return []module{cat, op, rep, msg, front}, idn, nil
+}
+
+// errProcesamientoURL es fijo a propósito: solo nombra la variable, nunca el valor.
+var errProcesamientoURL = errors.New("PROCESAMIENTO_BASE_URL inválida: se espera una URL http/https con host")
+
+// procesamientoDesdeEnv construye el adaptador HTTP hacia tracking (el desplegable
+// que aloja procesamiento, DEC-159) con el presupuesto bff.PresupuestoProcesamiento
+// (I3). Sin URL devuelve nil: tracking es opcional y V1 arranca sin él.
+func procesamientoDesdeEnv(baseURL string, logger *slog.Logger) (bff.ProcesamientoPort, error) {
+	if baseURL == "" {
+		logger.Warn("PROCESAMIENTO_BASE_URL sin definir: las posiciones del viaje responderán 503 degradado")
+		return nil, nil // nil explícito: un puntero nil tipado rompería el chequeo de bff
+	}
+	// El error de url.Parse trae la URL cruda (con user:pass@ si los hay), así que
+	// ningún error de aquí la repite ni se envuelve con %w.
+	u, err := url.Parse(baseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errProcesamientoURL
+	}
+	a, err := bffhttp.NewProcesamientoHTTP(baseURL, &http.Client{Timeout: bff.PresupuestoProcesamiento})
+	if err != nil {
+		return nil, errProcesamientoURL
+	}
+	return a, nil
 }

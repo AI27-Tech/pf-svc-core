@@ -9,7 +9,7 @@ go 1.27
 // (00 regla 7).
 require (
 	github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.52
-	github.com/AI27-Tech/pf-pkg-platform-go v0.1.10
+	github.com/AI27-Tech/pf-pkg-platform-go v0.1.13
 	github.com/AI27-Tech/pf-svc-bff v0.1.30
 	github.com/AI27-Tech/pf-svc-catalogos v0.1.9
 	github.com/AI27-Tech/pf-svc-identidad v0.1.10

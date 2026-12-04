@@ -227,6 +227,34 @@ func (a *BFFCatalogosEnProceso) ActualizarCliente(ctx context.Context, _ string,
 	return out, nil
 }
 
+// --- Umbral de frescura de la posición GPS (DEC-159 #16.12, tracer.52) ---
+// catalogos no revisa rol: la guarda de escritura es del bff.
+
+// ObtenerUmbralFrescura reenvía la lectura del umbral (300 s si nadie lo fijó).
+func (a *BFFCatalogosEnProceso) ObtenerUmbralFrescura(ctx context.Context, _ string) (*catclient.UmbralFrescura, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.consultas.ObtenerUmbralFrescura(ctx)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "ObtenerUmbralFrescura", err)
+	}
+	return out, nil
+}
+
+// FijarUmbralFrescura reenvía el reemplazo del umbral; un valor fuera de rango es
+// Validacion en catalogos y llega al bff como 400.
+func (a *BFFCatalogosEnProceso) FijarUmbralFrescura(ctx context.Context, _ string, body catclient.UmbralFrescuraEntrada) (*catclient.UmbralFrescura, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.comandos.FijarUmbralFrescura(ctx, body)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "FijarUmbralFrescura", err)
+	}
+	return out, nil
+}
+
 // traducirErrorBFFCatalogos mantiene la taxonomía del adaptador HTTP de bff: un
 // vencimiento del presupuesto o cancelación del contexto se traduce a Degradado;
 // cualquier otro error de catalogos.Consultas() ya es un PlatformError

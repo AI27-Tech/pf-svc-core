@@ -145,6 +145,14 @@ func (f *flotaFake) CrearCliente(ctx context.Context, _ catclient.Id, _ catclien
 	return &catclient.Cliente{}, true, f.ver(ctx, "CrearCliente")
 }
 
+func (f *flotaFake) ObtenerUmbralFrescura(ctx context.Context) (*catclient.UmbralFrescura, error) {
+	return &catclient.UmbralFrescura{}, f.ver(ctx, "ObtenerUmbralFrescura")
+}
+
+func (f *flotaFake) FijarUmbralFrescura(ctx context.Context, _ catclient.UmbralFrescuraEntrada) (*catclient.UmbralFrescura, error) {
+	return &catclient.UmbralFrescura{}, f.ver(ctx, "FijarUmbralFrescura")
+}
+
 func (f *flotaFake) ActualizarCliente(ctx context.Context, _ catclient.Id, _ catclient.ClienteCambios) (*catclient.Cliente, error) {
 	return &catclient.Cliente{}, f.ver(ctx, "ActualizarCliente")
 }
@@ -211,6 +219,15 @@ func TestBFFCatalogosFlota(t *testing.T) {
 		}},
 		{"ActualizarCliente", "ActualizarCliente", func(a *BFFCatalogosEnProceso) error {
 			_, err := a.ActualizarCliente(context.Background(), "", id, catclient.ClienteCambios{})
+			return err
+		}},
+		// Umbral de frescura (DEC-159 #16.12).
+		{"ObtenerUmbralFrescura", "ObtenerUmbralFrescura", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.ObtenerUmbralFrescura(context.Background(), "")
+			return err
+		}},
+		{"FijarUmbralFrescura", "FijarUmbralFrescura", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.FijarUmbralFrescura(context.Background(), "", catclient.UmbralFrescuraEntrada{})
 			return err
 		}},
 	}

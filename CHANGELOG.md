@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-04 — Pines del corte D: `bff` v0.1.30, `catalogos` v0.1.9 y umbral de frescura (DEC-159 #16.12, #16.13)
+
+**Para quién:** quien despliega `core`. El bff puede leer y fijar el umbral de frescura de la posición GPS (300 s por defecto), que vive en `catalogos`.
+
+**Cambios:**
+- `go.mod`: `bff` `v0.1.29` a `v0.1.30`, `catalogos` `v0.1.8` a `v0.1.9` y contratos `tracer.51` a `tracer.52` (los exigen ambos). Ningún otro módulo AI27 cambia; sin `replace`. `go build` no pidió renombrar constantes de enum.
+- `internal/adapters/bff_catalogos.go`: `ObtenerUmbralFrescura` y `FijarUmbralFrescura` del puerto del bff, en proceso, con `bff.PresupuestoCatalogos` y la misma traducción de errores que los métodos vecinos (un `Validacion` de catalogos llega al bff como 400).
+- `bff.Deps.Reloj` queda nil (usa `time.Now`); no hay otro cableado nuevo.
+- Pruebas: los dos métodos entran a `TestBFFCatalogosFlota` (método, presupuesto y categoría del error); `catalogosFake` y `catalogosDimFake` implementan `ObtenerUmbralFrescura`.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `internal/adapters/bff_catalogos.go`, `internal/adapters/bff_catalogos_test.go`, `internal/adapters/aptitud_recursos_test.go`, `internal/adapters/reportes_catalogos_test.go`, `CHANGELOG.md`.
+
 ## 2026-12-03 — Corrección de revisión: `PROCESAMIENTO_BASE_URL` no filtra credenciales y se valida al arrancar (DEC-159)
 
 **Para quién:** quien despliega `core`. Una `PROCESAMIENTO_BASE_URL` mal formada ya no deja la URL (ni `user:pass@`) en el log de arranque.

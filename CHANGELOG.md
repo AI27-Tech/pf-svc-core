@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-04 — Pin: `platform-go` v0.1.13, migraciones por módulo en una transacción con candado (DT-37)
+
+**Para quién:** quien despliega `core`. `cmd/migrate` ya no deja un módulo a medias si falla, y dos despliegues que migran a la vez se serializan.
+
+**Cambios:**
+- `go.mod`: `pf-pkg-platform-go` `v0.1.10` a `v0.1.13`. Ningún otro módulo AI27 cambia; sin `replace`. `go build` no pidió cambios de código.
+- `migrate.Aplicar` aplica cada módulo en una transacción con `pg_advisory_xact_lock` y `lock_timeout` de 10 s. Un `Ejecutor` sin `Begin`, o un resolver que devuelva ejecutores distintos por rol, falla antes de tocar la base.
+- `cmd/migrate` no requirió cambios: su resolver devuelve la misma `*pgx.Conn` administrativa para todos los roles, que es lo que exige la nueva versión.
+- Fuera de alcance: el `ALTER ROLE ... SET search_path` de `cmd/migrate` se ejecuta después de `Aplicar`, fuera del candado (documentado en platform-go).
+- Verificado con `cmd/migrate` real contra una base vacía: dos corridas seguidas y cuatro en paralelo terminan con código 0.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `CHANGELOG.md`.
+
 ## 2026-12-04 — Pines del corte D: `bff` v0.1.30, `catalogos` v0.1.9 y umbral de frescura (DEC-159 #16.12, #16.13)
 
 **Para quién:** quien despliega `core`. El bff puede leer y fijar el umbral de frescura de la posición GPS (300 s por defecto), que vive en `catalogos`.

@@ -112,6 +112,10 @@ func (f *catalogosFake) ListarValoresCatalogo(context.Context, catclient.TipoCat
 	panic("no debe invocarse en estas pruebas")
 }
 
+func (f *catalogosFake) ObtenerUmbralFrescura(context.Context) (*catclient.UmbralFrescura, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
 // TestAdaptadorImponeElMismoPresupuesto verifica que el adaptador en proceso
 // aplica un deadline (operacion.PresupuestoAptitud) al contexto que recibe
 // catalogos, igual que el HTTP (I3, obligación 1).

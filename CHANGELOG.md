@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-04 — `cmd/migrate` fija `search_path=roster` para `op_roster` (bloqueante del PR #119 de operacion)
+
+**Para quién:** quien despliega `core`. Sin esto, al subir `operacion` con `roster.outbox` (`unidad.cambiada`), `crearUnidad` y `modificarUnidad` devuelven 500: el publicador y el relay de platform-go usan `outbox` sin calificar.
+
+**Cambios:**
+- `cmd/migrate/main.go`: `searchPathPorRol` agrega `{"op_roster", "roster"}`.
+- Orden de mergeo: puede entrar ANTES que el pin de `operacion`. El rol `op_roster` lo crea `roster/0001_init.sql`, que ya está en `operacion` v0.1.24 (pin vigente), así que el `ALTER ROLE ... SET` no falla aunque `roster.outbox` (migración 0005) aún no exista; es un ajuste de rol, no toca tablas. No hizo falta un `ALTER` condicional.
+- Despliegue: `cmd/migrate` antes que el `cmd/core` nuevo; el ajuste solo afecta sesiones nuevas.
+- Prueba: `TestMigrateDosVecesYLlegaLoNuevo` ahora recorre todo `searchPathPorRol` (rolconfig exacto por rol) y comprueba `SHOW search_path` conectado como `op_roster`.
+
+**Archivos modificados:** `cmd/migrate/main.go`, `cmd/migrate/migrate_integration_test.go`, `CHANGELOG.md`.
+
 ## 2026-12-04 — Pin: `platform-go` v0.1.13, migraciones por módulo en una transacción con candado (DT-37)
 
 **Para quién:** quien despliega `core`. `cmd/migrate` ya no deja un módulo a medias si falla, y dos despliegues que migran a la vez se serializan.

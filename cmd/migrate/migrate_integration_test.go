@@ -69,13 +69,16 @@ func TestMigrateDosVecesYLlegaLoNuevo(t *testing.T) {
 		t.Error("falta mensajeria.rol_sujeto.idp_subject (mensajeria/0013)")
 	}
 
-	// search_path del rol: lo fija el bootstrap, no la sesión.
-	var cfg []string
-	if err := c.QueryRow(ctx, `SELECT coalesce(rolconfig, '{}') FROM pg_roles WHERE rolname = 'op_solicitudes'`).Scan(&cfg); err != nil {
-		t.Fatalf("leer rolconfig: %v", err)
-	}
-	if len(cfg) != 1 || cfg[0] != "search_path=solicitudes" {
-		t.Errorf("rolconfig de op_solicitudes = %v; se esperaba [search_path=solicitudes]", cfg)
+	// search_path de cada rol de searchPathPorRol: lo fija el bootstrap, no la
+	// sesión. Cubre op_solicitudes y op_roster (outbox propia, unidad.cambiada).
+	for _, sp := range searchPathPorRol {
+		var cfg []string
+		if err := c.QueryRow(ctx, `SELECT coalesce(rolconfig, '{}') FROM pg_roles WHERE rolname = $1`, sp.rol).Scan(&cfg); err != nil {
+			t.Fatalf("leer rolconfig de %s: %v", sp.rol, err)
+		}
+		if len(cfg) != 1 || cfg[0] != "search_path="+sp.esquema {
+			t.Errorf("rolconfig de %s = %v; se esperaba [search_path=%s]", sp.rol, cfg, sp.esquema)
+		}
 	}
 
 	// Y se comprueba con el rol de verdad: al conectar como op_solicitudes, la
@@ -90,5 +93,18 @@ func TestMigrateDosVecesYLlegaLoNuevo(t *testing.T) {
 	var schema string
 	if err := rc.QueryRow(ctx, `SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = to_regclass('outbox')`).Scan(&schema); err != nil || schema != "solicitudes" {
 		t.Errorf("`outbox` sin calificar resuelve a %q (%v); se esperaba solicitudes", schema, err)
+	}
+
+	// op_roster: `outbox` resuelve a roster.outbox solo si esa tabla existe; con
+	// el pin actual de operacion aún no (llega con roster/0005), así que se
+	// comprueba el search_path efectivo y no la tabla.
+	rr, err := pgx.Connect(ctx, base.URL("op_roster"))
+	if err != nil {
+		t.Fatalf("conectar como op_roster: %v", err)
+	}
+	defer func() { _ = rr.Close(ctx) }()
+	var sp string
+	if err := rr.QueryRow(ctx, `SHOW search_path`).Scan(&sp); err != nil || sp != "roster" {
+		t.Errorf("search_path de op_roster = %q (%v); se esperaba roster", sp, err)
 	}
 }

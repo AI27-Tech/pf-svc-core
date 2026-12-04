@@ -48,6 +48,10 @@ const envDBAdmin = "DB_ADMIN_URL"
 //   - op_solicitudes: su relay y su publicador usan `outbox` sin calificar y el
 //     outbox del módulo es solicitudes.outbox; Aprobar apunta a viajes solo dentro
 //     de su transacción y lo restaura (operacion v0.1.22, aprobar.go).
+//   - op_roster: el relay y el publicador de `unidad.cambiada` (operacion
+//     v0.1.x con roster.outbox) usan `outbox` sin calificar. El rol lo crea
+//     roster/0001, que ya viaja en el pin vigente de operacion, así que el
+//     ALTER ROLE es seguro antes de subir ese pin.
 //   - svc_reportes: su consumidor registra el inbox con inbox.Registrar, que
 //     inserta en inbox_evento sin calificar el esquema.
 //   - svc_catalogos: el alta y la edición de vehículos y custodios (E8-T21)
@@ -58,6 +62,7 @@ var searchPathPorRol = []struct{ rol, esquema string }{
 	{"op_viajes", "viajes"},
 	{"op_asignacion", "viajes"},
 	{"op_solicitudes", "solicitudes"},
+	{"op_roster", "roster"},
 	{"svc_reportes", "reportes"},
 	{"svc_mensajeria", "mensajeria"},
 }

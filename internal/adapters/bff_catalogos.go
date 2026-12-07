@@ -255,6 +255,72 @@ func (a *BFFCatalogosEnProceso) FijarUmbralFrescura(ctx context.Context, _ strin
 	return out, nil
 }
 
+// --- Enlace de vehículos de Motive (E2-T12, DEC-163, tracer.53) ---
+// catalogos no revisa rol: la guarda (administrador, coordinador y
+// jefe_operativo) es del bff. Los 400, 404 y 409 con su código llegan como
+// errores de la plataforma, igual que por HTTP.
+
+// ObtenerEnlaceMotiveVehiculo reenvía la lectura del enlace vigente del vehículo.
+func (a *BFFCatalogosEnProceso) ObtenerEnlaceMotiveVehiculo(ctx context.Context, _ string, vehiculoID catclient.Id) (*catclient.EnlaceMotiveVehiculo, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.consultas.ObtenerEnlaceMotiveVehiculo(ctx, vehiculoID)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "ObtenerEnlaceMotiveVehiculo", err)
+	}
+	return out, nil
+}
+
+// CrearEnlaceMotive reenvía el alta del enlace (201 por HTTP).
+func (a *BFFCatalogosEnProceso) CrearEnlaceMotive(ctx context.Context, _ string, vehiculoID catclient.Id, body catclient.EnlaceMotiveEntrada) (*catclient.EnlaceMotive, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.comandos.CrearEnlaceMotive(ctx, vehiculoID, body)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "CrearEnlaceMotive", err)
+	}
+	return out, nil
+}
+
+// CambiarEnlaceMotive reenvía el cambio: cierra la vigencia y abre otra.
+func (a *BFFCatalogosEnProceso) CambiarEnlaceMotive(ctx context.Context, _ string, vehiculoID catclient.Id, body catclient.EnlaceMotiveEntrada) (*catclient.EnlaceMotive, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.comandos.CambiarEnlaceMotive(ctx, vehiculoID, body)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "CambiarEnlaceMotive", err)
+	}
+	return out, nil
+}
+
+// QuitarEnlaceMotive reenvía el cierre de la vigencia sin borrarla.
+func (a *BFFCatalogosEnProceso) QuitarEnlaceMotive(ctx context.Context, _ string, vehiculoID catclient.Id) error {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	if err := a.comandos.QuitarEnlaceMotive(ctx, vehiculoID); err != nil {
+		return traducirErrorBFFCatalogos(ctx, "QuitarEnlaceMotive", err)
+	}
+	return nil
+}
+
+// ListarEnlacesMotive reenvía el listado paginado por enlace_id. Replica el
+// default del handler HTTP de catalogos: solo_vigentes ausente es true.
+func (a *BFFCatalogosEnProceso) ListarEnlacesMotive(ctx context.Context, _ string, params catclient.ListarEnlacesMotiveParams) (*catclient.PaginaEnlacesMotive, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	soloVigentes := params.SoloVigentes == nil || *params.SoloVigentes
+	out, err := a.consultas.ListarEnlacesMotive(ctx, params.Cursor, soloVigentes)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "ListarEnlacesMotive", err)
+	}
+	return out, nil
+}
+
 // traducirErrorBFFCatalogos mantiene la taxonomía del adaptador HTTP de bff: un
 // vencimiento del presupuesto o cancelación del contexto se traduce a Degradado;
 // cualquier otro error de catalogos.Consultas() ya es un PlatformError

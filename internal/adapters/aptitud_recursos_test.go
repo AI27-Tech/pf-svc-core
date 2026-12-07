@@ -116,6 +116,14 @@ func (f *catalogosFake) ObtenerUmbralFrescura(context.Context) (*catclient.Umbra
 	panic("no debe invocarse en estas pruebas")
 }
 
+func (f *catalogosFake) ObtenerEnlaceMotiveVehiculo(context.Context, catclient.Id) (*catclient.EnlaceMotiveVehiculo, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
+func (f *catalogosFake) ListarEnlacesMotive(context.Context, *catclient.Cursor, bool) (*catclient.PaginaEnlacesMotive, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
 // TestAdaptadorImponeElMismoPresupuesto verifica que el adaptador en proceso
 // aplica un deadline (operacion.PresupuestoAptitud) al contexto que recibe
 // catalogos, igual que el HTTP (I3, obligación 1).

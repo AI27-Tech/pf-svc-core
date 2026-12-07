@@ -94,6 +94,9 @@ type flotaFake struct {
 	err      error
 	llamado  string
 	ctxVisto context.Context
+	// Argumentos del listado de enlaces de Motive.
+	cursorVisto  *catclient.Cursor
+	soloVigentes bool
 }
 
 func (f *flotaFake) ver(ctx context.Context, metodo string) error {
@@ -151,6 +154,27 @@ func (f *flotaFake) ObtenerUmbralFrescura(ctx context.Context) (*catclient.Umbra
 
 func (f *flotaFake) FijarUmbralFrescura(ctx context.Context, _ catclient.UmbralFrescuraEntrada) (*catclient.UmbralFrescura, error) {
 	return &catclient.UmbralFrescura{}, f.ver(ctx, "FijarUmbralFrescura")
+}
+
+func (f *flotaFake) ObtenerEnlaceMotiveVehiculo(ctx context.Context, _ catclient.Id) (*catclient.EnlaceMotiveVehiculo, error) {
+	return &catclient.EnlaceMotiveVehiculo{}, f.ver(ctx, "ObtenerEnlaceMotiveVehiculo")
+}
+
+func (f *flotaFake) CrearEnlaceMotive(ctx context.Context, _ catclient.Id, _ catclient.EnlaceMotiveEntrada) (*catclient.EnlaceMotive, error) {
+	return &catclient.EnlaceMotive{}, f.ver(ctx, "CrearEnlaceMotive")
+}
+
+func (f *flotaFake) CambiarEnlaceMotive(ctx context.Context, _ catclient.Id, _ catclient.EnlaceMotiveEntrada) (*catclient.EnlaceMotive, error) {
+	return &catclient.EnlaceMotive{}, f.ver(ctx, "CambiarEnlaceMotive")
+}
+
+func (f *flotaFake) QuitarEnlaceMotive(ctx context.Context, _ catclient.Id) error {
+	return f.ver(ctx, "QuitarEnlaceMotive")
+}
+
+func (f *flotaFake) ListarEnlacesMotive(ctx context.Context, cursor *catclient.Cursor, soloVigentes bool) (*catclient.PaginaEnlacesMotive, error) {
+	f.cursorVisto, f.soloVigentes = cursor, soloVigentes
+	return &catclient.PaginaEnlacesMotive{}, f.ver(ctx, "ListarEnlacesMotive")
 }
 
 func (f *flotaFake) ActualizarCliente(ctx context.Context, _ catclient.Id, _ catclient.ClienteCambios) (*catclient.Cliente, error) {
@@ -230,6 +254,26 @@ func TestBFFCatalogosFlota(t *testing.T) {
 			_, err := a.FijarUmbralFrescura(context.Background(), "", catclient.UmbralFrescuraEntrada{})
 			return err
 		}},
+		// Enlace de vehículos de Motive (E2-T12, DEC-163).
+		{"ObtenerEnlaceMotiveVehiculo", "ObtenerEnlaceMotiveVehiculo", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.ObtenerEnlaceMotiveVehiculo(context.Background(), "", id)
+			return err
+		}},
+		{"CrearEnlaceMotive", "CrearEnlaceMotive", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.CrearEnlaceMotive(context.Background(), "", id, catclient.EnlaceMotiveEntrada{})
+			return err
+		}},
+		{"CambiarEnlaceMotive", "CambiarEnlaceMotive", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.CambiarEnlaceMotive(context.Background(), "", id, catclient.EnlaceMotiveEntrada{})
+			return err
+		}},
+		{"QuitarEnlaceMotive", "QuitarEnlaceMotive", func(a *BFFCatalogosEnProceso) error {
+			return a.QuitarEnlaceMotive(context.Background(), "", id)
+		}},
+		{"ListarEnlacesMotive", "ListarEnlacesMotive", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.ListarEnlacesMotive(context.Background(), "", catclient.ListarEnlacesMotiveParams{})
+			return err
+		}},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
@@ -263,5 +307,46 @@ func TestBFFCatalogosFlota(t *testing.T) {
 	}
 	if fake.llamado != "" {
 		t.Fatalf("ids y cursor no debe llegar a catalogos; llegó a %q", fake.llamado)
+	}
+}
+
+// TestBFFCatalogosEnlacesMotive: ListarEnlacesMotive replica el handler HTTP de
+// catalogos (I3): solo_vigentes ausente es true, un false explícito se respeta y
+// el cursor pasa tal cual; el 409 conserva su código al cruzar el adaptador.
+func TestBFFCatalogosEnlacesMotive(t *testing.T) {
+	falso, verdadero := false, true
+	cursor := catclient.Cursor("enlace-7")
+	casos := []struct {
+		nombre string
+		params catclient.ListarEnlacesMotiveParams
+		want   bool
+	}{
+		{"por defecto solo vigentes", catclient.ListarEnlacesMotiveParams{}, true},
+		{"true explícito", catclient.ListarEnlacesMotiveParams{SoloVigentes: &verdadero}, true},
+		{"false explícito", catclient.ListarEnlacesMotiveParams{SoloVigentes: &falso}, false},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			fake := &flotaFake{}
+			c.params.Cursor = &cursor
+			if _, err := NewBFFCatalogos(fake, fake).ListarEnlacesMotive(context.Background(), "", c.params); err != nil {
+				t.Fatalf("no se esperaba error: %v", err)
+			}
+			if fake.soloVigentes != c.want {
+				t.Fatalf("soloVigentes = %v; se esperaba %v", fake.soloVigentes, c.want)
+			}
+			if fake.cursorVisto == nil || *fake.cursorVisto != cursor {
+				t.Fatalf("cursor = %v; se esperaba %q", fake.cursorVisto, cursor)
+			}
+		})
+	}
+
+	fake := &flotaFake{err: platformerrors.NewConflictoCodigo("vehicle_id_ya_enlazado", "ya enlazado")}
+	_, err := NewBFFCatalogos(fake, fake).CrearEnlaceMotive(context.Background(), "", catclient.Id{}, catclient.EnlaceMotiveEntrada{})
+	if got := platformerrors.AsCategory(err); got != platformerrors.CategoryConflicto {
+		t.Fatalf("categoría = %v; se esperaba Conflicto", got)
+	}
+	if got := platformerrors.CodigoDe(err); got != "vehicle_id_ya_enlazado" {
+		t.Fatalf("código = %q; se esperaba vehicle_id_ya_enlazado", got)
 	}
 }

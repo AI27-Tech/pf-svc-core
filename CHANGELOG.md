@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-07 — Enlace de vehículos de Motive (E2-T12, DEC-163): pines `bff` v0.1.31, `catalogos` v0.1.10, `operacion` v0.1.25 y contratos `tracer.53`
+
+**Para quién:** quien despliega `core`. El jefe operativo, el coordinador y el administrador enlazan un vehículo del catálogo con su `vehicle_id` de Motive desde la API de `core` y ven los vehículos de Motive «sin enlazar» con sugerencia por número económico. La posición llega al seguimiento del cliente sin sembrar nada en tracking.
+
+**Cambios:**
+- `go.mod`: `bff` `v0.1.30` a `v0.1.31`, `catalogos` `v0.1.9` a `v0.1.10`, `operacion` `v0.1.24` a `v0.1.25` y contratos `tracer.52` a `tracer.53`. Un `go get` por módulo y `go mod tidy`: ningún otro módulo AI27 cambia (ni `platform-go` v0.1.13, `identidad`, `mensajeria`, `reportes`); sin `replace`. `go build` no pidió renombrar constantes de enum (§8).
+- `internal/adapters/bff_catalogos.go`: los cinco métodos nuevos de `bff.CatalogosPort` en proceso (`ObtenerEnlaceMotiveVehiculo`, `CrearEnlaceMotive`, `CambiarEnlaceMotive`, `QuitarEnlaceMotive`, `ListarEnlacesMotive`), con `bff.PresupuestoCatalogos` y `traducirErrorBFFCatalogos`. `ListarEnlacesMotive` copia el handler HTTP de catalogos (I3): `solo_vigentes` ausente es `true` y el cursor pasa tal cual.
+- Cableado: sin cambios en `cmd/core/main.go`. Core ya inyecta `BusPublisher` y el pool `op_roster`, así que los workers nuevos entran solos por `Workers()`: `republicar-enlaces:catalogos`, `outbox-relay:roster` y `republicacion:unidad.cambiada`. Los tres salen listos en `/ready` y este no espera al bus. El `search_path=roster` de `op_roster` ya lo fija `cmd/migrate` (PR #114); lo confirma `TestMigrateDosVecesYLlegaLoNuevo`.
+- Pruebas: los cinco métodos entran a `TestBFFCatalogosFlota`; `TestBFFCatalogosEnlacesMotive` cubre el default de `solo_vigentes`, `false` explícito, el cursor y la categoría `Conflicto` con su código; `TestCatalogosAportaRelay` exige también `republicar-enlaces:catalogos`; los fakes de catalogos implementan `ObtenerEnlaceMotiveVehiculo` y `ListarEnlacesMotive`.
+- Verificado de punta a punta (fuera del repo, arnés efímero con NATS real y Motive falso, tracking en `pf-proc-m` f52ef2a): 91 de 91 aserciones por la API de core. Crear, cambiar, quitar y dar de baja el enlace; `sin-enlazar` con sugerencia; la posición aparece en el seguimiento del cliente en 4 s tras el `POST` (ciclo de 5 s); las muestras viejas conservan unidad; 403 a monitorista y cliente; el reinicio de core republica sin duplicar.
+- `cmd/migrate` real dos veces seguidas sobre una base vacía: código 0 las dos veces, sin errores.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `internal/adapters/bff_catalogos.go`, `internal/adapters/bff_catalogos_test.go`, `internal/adapters/aptitud_recursos_test.go`, `internal/adapters/reportes_catalogos_test.go`, `cmd/core/wiring_test.go`, `CHANGELOG.md`.
+
 ## 2026-12-04 — `cmd/migrate` fija `search_path=roster` para `op_roster` (bloqueante del PR #119 de operacion)
 
 **Para quién:** quien despliega `core`. Sin esto, al subir `operacion` con `roster.outbox` (`unidad.cambiada`), `crearUnidad` y `modificarUnidad` devuelven 500: el publicador y el relay de platform-go usan `outbox` sin calificar.

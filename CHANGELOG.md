@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2026-12-07 — Movimiento de la escolta y dirección en el panel (E2-T13, DEC-165): pines `bff` v0.1.32 y contratos `tracer.54`
+
+**Para quién:** quien despliega `core`. `posiciones` del seguimiento del cliente y `GET /api/v1/viajes/{id}/posiciones` (panel) traen `movimiento` (`en_marcha`, `detenido`, `estacionado`, `sin_senal`), aparte de `frescura`. El panel además recibe `direccion`; el cliente nunca recibe `direccion` ni `estado_vehiculo`.
+
+**Cambios:**
+- `go.mod`: `bff` `v0.1.31` a `v0.1.32` y contratos `tracer.53` a `tracer.54`. Un `go get` por módulo y `go mod tidy`: ningún otro módulo AI27 cambia (ni `platform-go` v0.1.13, `catalogos`, `identidad`, `mensajeria`, `operacion`, `reportes`); la versión mínima que exige cada dependencia ya estaba cubierta, así que MVS no subió nada más. Sin `replace`.
+- Sin código nuevo: `go build ./...` (con y sin `-tags devauth`) compila sin tocar `internal/adapters`. `bff` v0.1.32 no cambió `CatalogosPort` ni `ProcesamientoPort`, y el compilador no pidió adaptadores. Tampoco hubo renombres de constantes de enum (§8 de git-workflow).
+- Verificado de punta a punta (fuera del repo, arnés efímero con NATS real y Motive falso; `core` de esta rama y tracking en `pf-proc-m` 6fbe398, que incluye el PR #34): 186 de 186 aserciones por la API de core. Con `vehicle_state` por vehículo y direcciones sintéticas: `estacionado` con muestra de 4 días, `off` y 0 km/h (cliente y panel, con `frescura` `stale`); `en_marcha` (`moving` y `on` con velocidad > 0); `detenido` (`on` y 0 km/h); `sin_senal` con umbral de 10 s fijado por `PUT /api/v1/parametros/frescura-posicion` y muestra congelada (`on` y `moving`); `off` con 0 km/h nunca `sin_senal` (24 s de edad). El JSON del cliente no trae `direccion`, `estado_vehiculo`, `vehicle_id` ni `unidad_id`. `reaccion`, `ejecutivo` y `cotizacion` reciben 403 en las posiciones del panel; el cliente de otro tenant, 404 en el seguimiento. Incluye el caso del cliente que no ve la muestra tomada en el servicio de otro. La rama «sin umbral» queda cubierta solo por las pruebas unitarias del bff.
+- `cmd/migrate` real dos veces seguidas sobre una base vacía: código 0 las dos veces, sin errores.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `CHANGELOG.md`.
+
 ## 2026-12-07 — Enlace de vehículos de Motive (E2-T12, DEC-163): pines `bff` v0.1.31, `catalogos` v0.1.10, `operacion` v0.1.25 y contratos `tracer.53`
 
 **Para quién:** quien despliega `core`. El jefe operativo, el coordinador y el administrador enlazan un vehículo del catálogo con su `vehicle_id` de Motive desde la API de `core` y ven los vehículos de Motive «sin enlazar» con sugerencia por número económico. La posición llega al seguimiento del cliente sin sembrar nada en tracking.

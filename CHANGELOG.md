@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-07 — Alerta de pérdida de señal (E2-T14, DEC-166): pines `bff` v0.1.33, `catalogos` v0.1.11, `operacion` v0.1.26 y contratos `tracer.55`
+
+**Para quién:** quien despliega `core`. La condición `SIN_SENAL` aparece en el detalle interno del viaje (monitorista del cliente, supervisor, coordinador, jefe operativo y administrador) cuando una unidad en marcha pasa más del plazo sin reportar, y se cierra sola al volver a reportar. El cliente no la ve. El plazo (60 s al inicio) se lee y se fija en `GET`/`PUT /api/v1/parametros/alerta-sin-senal` (escriben `administrador` y `coordinador`).
+
+**Cambios:**
+- `go.mod`: contratos `tracer.54` a `tracer.55`, `bff` `v0.1.32` a `v0.1.33`, `catalogos` `v0.1.10` a `v0.1.11` y `operacion` `v0.1.25` a `v0.1.26`. Un `go get` por módulo y `go mod tidy`; sin `replace`. `procesamiento` no está en `go.mod` (`core` solo lo consume por HTTP, `PROCESAMIENTO_BASE_URL`): el SHA `1ec4640` de `pf-proc-m` es el que corre el E2E como `tracking`.
+- `go build ./...` justo tras el bump (§8): la única falla fue la esperada, `BFFCatalogosEnProceso` sin `FijarUmbralAlertaSinSenal`; ningún renombre de constantes de enum.
+- `internal/adapters/bff_catalogos.go`: `ObtenerUmbralAlertaSinSenal` y `FijarUmbralAlertaSinSenal`, con el patrón de frescura (`bff.PresupuestoCatalogos`, `traducirErrorBFFCatalogos`; el rol lo guarda el `bff`).
+- Bus: no hay cambio de código. `busregistry.Nuevo()` se construye desde el registro del contrato `tracer.55`, que ya trae `sin_senal.detectado`, `sin_senal.recuperado` y `parametro.cambiado`; `TestNuevoAceptaTiposDelContrato` los exige ahora. `operacion` abre su durable `operacion-sin-senal` por el bus de `core` sin cableado nuevo.
+- `cmd/migrate`: sin cambio. No migra `procesamiento` (es otro desplegable): su `cmd/migrate` (0009 y `ALTER ROLE op_procesamiento SET search_path`) debe correr después del de `core` y antes de arrancar `tracking`; el E2E lo hace en ese orden.
+- Pruebas: los dos métodos entran a `TestBFFCatalogosFlota` y a los fakes de catalogos de `adapters`.
+- E2E (fuera del CI de los repos, en `scripts/e2e-tracking-motive/` del repo `ai-27`): `core` de esta rama, `tracking` en `pf-proc-m` `1ec4640`, NATS real y Motive falso. 45 de 45 aserciones por la API de `core`. Plazo de 60 s: la condición se abre a los 62 s de la última muestra (no a los 40 s), la ve el monitorista del cliente y el administrador, no el monitorista de otro cliente (404) ni el cliente (403 en el detalle; su seguimiento no la trae); al volver a reportar se cierra con `cerrada_en`. El `PUT` del coordinador a 20 s llega a `tracking` por `parametro.cambiado` y la condición se abre a los 23 s; el jefe operativo recibe 403. Con dos unidades en el viaje hay una sola condición, un `detectado` y un `recuperado`; sigue abierta mientras una unidad no reporta. Sin líneas de error ni de aviso en `core` ni en `tracking`.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `internal/adapters/bff_catalogos.go`, `internal/adapters/bff_catalogos_test.go`, `internal/adapters/aptitud_recursos_test.go`, `internal/adapters/reportes_catalogos_test.go`, `internal/busregistry/busregistry_test.go`, `CHANGELOG.md`.
+
 ## 2026-12-07 — Movimiento de la escolta y dirección en el panel (E2-T13, DEC-165): pines `bff` v0.1.32 y contratos `tracer.54`
 
 **Para quién:** quien despliega `core`. `posiciones` del seguimiento del cliente y `GET /api/v1/viajes/{id}/posiciones` (panel) traen `movimiento` (`en_marcha`, `detenido`, `estacionado`, `sin_senal`), aparte de `frescura`. El panel además recibe `direccion`; el cliente nunca recibe `direccion` ni `estado_vehiculo`.

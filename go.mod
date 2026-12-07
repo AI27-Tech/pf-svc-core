@@ -8,13 +8,13 @@ go 1.27
 // (los cinco módulos de core). Sin replace a rutas locales ni go.work versionado
 // (00 regla 7).
 require (
-	github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.54
+	github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.55
 	github.com/AI27-Tech/pf-pkg-platform-go v0.1.13
-	github.com/AI27-Tech/pf-svc-bff v0.1.32
-	github.com/AI27-Tech/pf-svc-catalogos v0.1.10
+	github.com/AI27-Tech/pf-svc-bff v0.1.33
+	github.com/AI27-Tech/pf-svc-catalogos v0.1.11
 	github.com/AI27-Tech/pf-svc-identidad v0.1.10
 	github.com/AI27-Tech/pf-svc-mensajeria v0.1.12
-	github.com/AI27-Tech/pf-svc-operacion v0.1.25
+	github.com/AI27-Tech/pf-svc-operacion v0.1.26
 	github.com/AI27-Tech/pf-svc-reportes v0.1.7
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.11.0

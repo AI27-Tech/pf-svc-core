@@ -105,6 +105,14 @@ func (f *catalogosDimFake) ObtenerUmbralFrescura(context.Context) (*catclient.Um
 	panic("no debe invocarse en estas pruebas")
 }
 
+func (f *catalogosDimFake) ObtenerEnlaceMotiveVehiculo(context.Context, catclient.Id) (*catclient.EnlaceMotiveVehiculo, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
+func (f *catalogosDimFake) ListarEnlacesMotive(context.Context, *catclient.Cursor, bool) (*catclient.PaginaEnlacesMotive, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
 func (f *catalogosDimFake) ListarValoresCatalogo(context.Context, catclient.TipoCatalogo, *catclient.Cursor) (*catclient.PaginaValoresCatalogo, error) {
 	panic("no debe invocarse en estas pruebas")
 }

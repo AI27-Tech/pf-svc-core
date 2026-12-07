@@ -160,6 +160,10 @@ func TestCatalogosAportaRelay(t *testing.T) {
 	if !contieneSubcadena(nombres, "outbox-relay:catalogos") {
 		t.Fatalf("no se encontró el relay de outbox de catalogos entre %v", nombres)
 	}
+	// E2-T12: el republicador de enlaces de Motive siembra enlace_motive.cambiado.
+	if !contieneSubcadena(nombres, "republicar-enlaces:catalogos") {
+		t.Fatalf("no se encontró el republicador de enlaces de catalogos entre %v", nombres)
+	}
 }
 
 // TestMensajeriaConsumeSolicitudesYRoles (DEC-148 #5, #30, #31): con Subscriber,

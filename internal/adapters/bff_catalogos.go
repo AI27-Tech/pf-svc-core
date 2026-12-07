@@ -255,6 +255,35 @@ func (a *BFFCatalogosEnProceso) FijarUmbralFrescura(ctx context.Context, _ strin
 	return out, nil
 }
 
+// --- Umbral de la alerta de pérdida de señal (DEC-166 #5, tracer.55) ---
+// Parámetro propio, separado de la frescura. catalogos no revisa rol: la guarda
+// (administrador y coordinador) es del bff.
+
+// ObtenerUmbralAlertaSinSenal reenvía la lectura del umbral (60 s si nadie lo fijó).
+func (a *BFFCatalogosEnProceso) ObtenerUmbralAlertaSinSenal(ctx context.Context, _ string) (*catclient.UmbralAlertaSinSenal, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.consultas.ObtenerUmbralAlertaSinSenal(ctx)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "ObtenerUmbralAlertaSinSenal", err)
+	}
+	return out, nil
+}
+
+// FijarUmbralAlertaSinSenal reenvía el reemplazo del umbral; un valor fuera de
+// rango es Validacion en catalogos y llega al bff como 400.
+func (a *BFFCatalogosEnProceso) FijarUmbralAlertaSinSenal(ctx context.Context, _ string, body catclient.UmbralAlertaSinSenalEntrada) (*catclient.UmbralAlertaSinSenal, error) {
+	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
+	defer cancel()
+
+	out, err := a.comandos.FijarUmbralAlertaSinSenal(ctx, body)
+	if err != nil {
+		return nil, traducirErrorBFFCatalogos(ctx, "FijarUmbralAlertaSinSenal", err)
+	}
+	return out, nil
+}
+
 // --- Enlace de vehículos de Motive (E2-T12, DEC-163, tracer.53) ---
 // catalogos no revisa rol: la guarda (administrador, coordinador y
 // jefe_operativo) es del bff. Los 400, 404 y 409 con su código llegan como

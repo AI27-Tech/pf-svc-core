@@ -116,6 +116,10 @@ func (f *catalogosFake) ObtenerUmbralFrescura(context.Context) (*catclient.Umbra
 	panic("no debe invocarse en estas pruebas")
 }
 
+func (f *catalogosFake) ObtenerUmbralAlertaSinSenal(context.Context) (*catclient.UmbralAlertaSinSenal, error) {
+	panic("no debe invocarse en estas pruebas")
+}
+
 func (f *catalogosFake) ObtenerEnlaceMotiveVehiculo(context.Context, catclient.Id) (*catclient.EnlaceMotiveVehiculo, error) {
 	panic("no debe invocarse en estas pruebas")
 }

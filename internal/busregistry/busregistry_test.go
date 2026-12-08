@@ -30,6 +30,12 @@ func TestNuevoAceptaTiposDelContrato(t *testing.T) {
 		{"rol.revocado", 1, true},
 		{"sujeto.desactivado", 1, true},
 		{"sujeto.reactivado", 1, true},
+		// Alerta de pérdida de señal (tracer.55, DEC-166): los publica tracking
+		// (sin_senal.*, parametro.cambiado vía catalogos) y operacion y tracking
+		// los consumen por el bus.
+		{"sin_senal.detectado", 1, true},
+		{"sin_senal.recuperado", 1, true},
+		{"parametro.cambiado", 1, true},
 		{"tipo.inventado", 1, false},
 		{"viaje.estado_cambiado", 99, false},
 	}

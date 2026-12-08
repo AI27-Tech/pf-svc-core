@@ -152,6 +152,14 @@ func (f *flotaFake) ObtenerUmbralFrescura(ctx context.Context) (*catclient.Umbra
 	return &catclient.UmbralFrescura{}, f.ver(ctx, "ObtenerUmbralFrescura")
 }
 
+func (f *flotaFake) ObtenerUmbralAlertaSinSenal(ctx context.Context) (*catclient.UmbralAlertaSinSenal, error) {
+	return &catclient.UmbralAlertaSinSenal{}, f.ver(ctx, "ObtenerUmbralAlertaSinSenal")
+}
+
+func (f *flotaFake) FijarUmbralAlertaSinSenal(ctx context.Context, _ catclient.UmbralAlertaSinSenalEntrada) (*catclient.UmbralAlertaSinSenal, error) {
+	return &catclient.UmbralAlertaSinSenal{}, f.ver(ctx, "FijarUmbralAlertaSinSenal")
+}
+
 func (f *flotaFake) FijarUmbralFrescura(ctx context.Context, _ catclient.UmbralFrescuraEntrada) (*catclient.UmbralFrescura, error) {
 	return &catclient.UmbralFrescura{}, f.ver(ctx, "FijarUmbralFrescura")
 }
@@ -252,6 +260,15 @@ func TestBFFCatalogosFlota(t *testing.T) {
 		}},
 		{"FijarUmbralFrescura", "FijarUmbralFrescura", func(a *BFFCatalogosEnProceso) error {
 			_, err := a.FijarUmbralFrescura(context.Background(), "", catclient.UmbralFrescuraEntrada{})
+			return err
+		}},
+		// Umbral de la alerta de pérdida de señal (DEC-166 #5).
+		{"ObtenerUmbralAlertaSinSenal", "ObtenerUmbralAlertaSinSenal", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.ObtenerUmbralAlertaSinSenal(context.Background(), "")
+			return err
+		}},
+		{"FijarUmbralAlertaSinSenal", "FijarUmbralAlertaSinSenal", func(a *BFFCatalogosEnProceso) error {
+			_, err := a.FijarUmbralAlertaSinSenal(context.Background(), "", catclient.UmbralAlertaSinSenalEntrada{})
 			return err
 		}},
 		// Enlace de vehículos de Motive (E2-T12, DEC-163).

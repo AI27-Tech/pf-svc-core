@@ -4,8 +4,10 @@
 
 **Para quién:** quien despliega `core`. El detalle interno del viaje y `GET /api/v1/viajes/{id}/posiciones` traen `canal` (`normal`, o `caido` con `desde`) para los roles internos con acceso al viaje, solo en un viaje en curso con al menos una unidad con GPS enlazado. El cliente nunca lo recibe. Con el canal caído `tracking` no abre `SIN_SENAL` nuevas; la ya abierta no se reevalúa. El plazo de `SIN_SENAL` por omisión es 90 s (`catalogos` v0.1.12, DEC-170 #16).
 
+**Aviso de despliegue:** `catalogos` v0.1.12 corre la migración 0019 al migrar `core`: el umbral de alerta pasa de 60 s a 90 s si nadie lo fijó (un valor fijado por PUT no se toca). Orden: primero `procesamiento`, luego migrar y reiniciar `catalogos` para que salga `parametro.cambiado`. La E2E de este aviso vive en el repo raíz (PR chico del arnés, `ai27-platform-context` #4).
+
 **Cambios:**
-- `go.mod`: contratos `tracer.55` a `tracer.56`, `bff` `v0.1.33` a `v0.1.35`, `catalogos` `v0.1.11` a `v0.1.12` y `mensajeria` `v0.1.12` a `v0.1.13`. Un `go get` por módulo y `go mod tidy`; sin `replace`. `operacion` (`v0.1.26`), `identidad` (`v0.1.10`), `reportes` (`v0.1.7`) y `platform-go` no cambiaron en `-m`. Todos los tags están en su rama `-m`.
+- `go.mod`: contratos `tracer.55` a `tracer.56`, `bff` `v0.1.33` a `v0.1.35`, `catalogos` `v0.1.11` a `v0.1.12` y `mensajeria` `v0.1.12` a `v0.1.13`. Un `go get` por módulo y `go mod tidy`; sin `replace`. `operacion` (`v0.1.26`), `identidad` (`v0.1.10`), `reportes` (`v0.1.7`) y `platform-go` no tienen tag nuevo (`operacion`, `reportes` y `mensajeria` tienen commits posteriores a su último tag; ningún pin se mueve por eso). Todos los tags están en su rama `-m`.
 - `go build ./...` justo tras el bump (§8), con y sin `-tags devauth`: compila sin tocar código; ningún renombre de constantes de enum ni método nuevo en los puertos.
 - Sin código nuevo: `PROCESAMIENTO_BASE_URL` ya cableaba `bffhttp.NewProcesamientoHTTP` en `bff.Deps.Procesamiento` (`cmd/core/main.go`, `procesamientoDesdeEnv`); `bff` v0.1.35 usa ese puerto para `ObtenerCanalViaje`. Sin la variable, `canal` no aparece.
 - `README.md`: la fila de `PROCESAMIENTO_BASE_URL` documenta el uso para `canal`.

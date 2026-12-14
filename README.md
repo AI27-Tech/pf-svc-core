@@ -108,7 +108,7 @@ Variable opcional de tracking (DEC-159 corte C):
 
 | Variable | Valor |
 |---|---|
-| `PROCESAMIENTO_BASE_URL` | URL base del desplegable `tracking` (p. ej. `http://tracking:8080`). Con ella, `bff` sirve las posiciones del viaje por un adaptador HTTP con el presupuesto `bff.PresupuestoProcesamiento` (2 s). Sin ella `core` arranca igual, avisa en el log y esa ruta responde 503 `degradado` |
+| `PROCESAMIENTO_BASE_URL` | URL base del desplegable `tracking` (p. ej. `http://tracking:8080`). Con ella, `bff` sirve las posiciones del viaje por un adaptador HTTP con el presupuesto `bff.PresupuestoProcesamiento` (2 s), y llena `canal` (`normal`/`caido` con `desde`) en el detalle interno del viaje y en las posiciones del panel con `GET /api/v1/viajes/{id}/canal` de `tracking` (E2-T15, DEC-170 #17); el cliente nunca lo recibe. Sin ella `core` arranca igual, avisa en el log, `canal` no aparece y esa ruta responde 503 `degradado` |
 
 ```bash
 SERVICE_NAME=core HTTP_ADDR=:8080 \

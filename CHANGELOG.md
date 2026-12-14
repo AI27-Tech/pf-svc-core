@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 2026-12-14 — Aviso de canal de señal caído (E2-T15, DEC-170 #12 a #18): pines contratos `tracer.56`, `bff` v0.1.35, `catalogos` v0.1.12 y `mensajeria` v0.1.13
+
+**Para quién:** quien despliega `core`. El detalle interno del viaje y `GET /api/v1/viajes/{id}/posiciones` traen `canal` (`normal`, o `caido` con `desde`) para los roles internos con acceso al viaje, solo en un viaje en curso con al menos una unidad con GPS enlazado. El cliente nunca lo recibe. Con el canal caído `tracking` no abre `SIN_SENAL` nuevas; la ya abierta no se reevalúa. El plazo de `SIN_SENAL` por omisión es 90 s (`catalogos` v0.1.12, DEC-170 #16).
+
+**Cambios:**
+- `go.mod`: contratos `tracer.55` a `tracer.56`, `bff` `v0.1.33` a `v0.1.35`, `catalogos` `v0.1.11` a `v0.1.12` y `mensajeria` `v0.1.12` a `v0.1.13`. Un `go get` por módulo y `go mod tidy`; sin `replace`. `operacion` (`v0.1.26`), `identidad` (`v0.1.10`), `reportes` (`v0.1.7`) y `platform-go` no cambiaron en `-m`. Todos los tags están en su rama `-m`.
+- `go build ./...` justo tras el bump (§8), con y sin `-tags devauth`: compila sin tocar código; ningún renombre de constantes de enum ni método nuevo en los puertos.
+- Sin código nuevo: `PROCESAMIENTO_BASE_URL` ya cableaba `bffhttp.NewProcesamientoHTTP` en `bff.Deps.Procesamiento` (`cmd/core/main.go`, `procesamientoDesdeEnv`); `bff` v0.1.35 usa ese puerto para `ObtenerCanalViaje`. Sin la variable, `canal` no aparece.
+- `README.md`: la fila de `PROCESAMIENTO_BASE_URL` documenta el uso para `canal`.
+- E2E (fuera del CI de los repos, `scripts/e2e-tracking-motive/escenario-canal-senal.sh` del repo `ai27-platform-context`, PR aparte `chore/e2e-canal-senal`): `core` de esta rama, `tracking` en `pf-proc-m` `68cba14`, NATS real y Motive falso con 503. 61 de 61 aserciones por la API de `core`. Canal sano: `normal` sin `desde` en detalle y posiciones (monitorista, administrador y jefe operativo). Con Motive en 503, el canal pasa a `caido` con `desde` en 1 a 2 s y el mismo `desde` en detalle y posiciones durante los 35 s siguientes; la unidad en marcha que deja de reportar no abre `SIN_SENAL` (plazo de 20 s); la condición abierta antes de la caída sigue abierta, sin eventos nuevos. Al volver Motive: `normal` sin `desde`, la condición previa sigue abierta con la unidad sin reportar, otra unidad sin reportar sí abre la suya (rige la regla de siempre) y ambas se cierran al reportar. Cliente: `seguirViaje`, `seguirViaje` de otro viaje y la lista no traen `canal`, y el detalle y las posiciones del panel dan 403. `reaccion`, `ejecutivo` y `cotizacion`: 403 en detalle y posiciones. Viaje con unidad sin GPS y viaje asignado sin iniciar: sin `canal`. El `coordinador` sin supervisores a cargo no accede al viaje. Regresión: `escenario-sin-senal.sh` con sus refs (`core` `3aee675`, `tracking` `1ec4640`) sigue en 45 de 45.
+- Observación para `procesamiento` (no bloquea): `tracking` registra una línea `ERROR` "lectura de posiciones falló ... context canceled" al inicio de la lectura, cuando `bff` cancela la consulta del canal. No es falla de `core`.
+
+**Archivos modificados:** `go.mod`, `go.sum`, `README.md`, `CHANGELOG.md`.
+
 ## 2026-12-07 — Alerta de pérdida de señal (E2-T14, DEC-166): pines `bff` v0.1.33, `catalogos` v0.1.11, `operacion` v0.1.26 y contratos `tracer.55`
 
 **Para quién:** quien despliega `core`. La condición `SIN_SENAL` aparece en el detalle interno del viaje (monitorista del cliente, supervisor, coordinador, jefe operativo y administrador) cuando una unidad en marcha pasa más del plazo sin reportar, y se cierra sola al volver a reportar. El cliente no la ve. El plazo (60 s al inicio) se lee y se fija en `GET`/`PUT /api/v1/parametros/alerta-sin-senal` (escriben `administrador` y `coordinador`).

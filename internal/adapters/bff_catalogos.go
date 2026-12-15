@@ -259,7 +259,7 @@ func (a *BFFCatalogosEnProceso) FijarUmbralFrescura(ctx context.Context, _ strin
 // Parámetro propio, separado de la frescura. catalogos no revisa rol: la guarda
 // (administrador y coordinador) es del bff.
 
-// ObtenerUmbralAlertaSinSenal reenvía la lectura del umbral (60 s si nadie lo fijó).
+// ObtenerUmbralAlertaSinSenal reenvía la lectura del umbral (90 s si nadie lo fijó, DEC-170 #16, migración 0019 de catalogos).
 func (a *BFFCatalogosEnProceso) ObtenerUmbralAlertaSinSenal(ctx context.Context, _ string) (*catclient.UmbralAlertaSinSenal, error) {
 	ctx, cancel := context.WithTimeout(ctx, bff.PresupuestoCatalogos)
 	defer cancel()

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-15 10:20 — Comentario del umbral de alerta sin señal: 90 s (DEC-170 #16)
+
+**Resumen:** el comentario de `ObtenerUmbralAlertaSinSenal` decía 60 s como valor sembrado; la migración 0019 de `catalogos` lo sube a 90 s. Solo comentario, sin cambio de comportamiento.
+
+**Cambios:**
+- Comentario corregido a 90 s. Las demás menciones de 60 s del repo son entradas históricas del CHANGELOG y no se tocan.
+
+**Archivos modificados:**
+- `internal/adapters/bff_catalogos.go`
+- `CHANGELOG.md`
+
 ## 2026-12-14 — Aviso de canal de señal caído (E2-T15, DEC-170 #12 a #18): pines contratos `tracer.56`, `bff` v0.1.35, `catalogos` v0.1.12 y `mensajeria` v0.1.13
 
 **Para quién:** quien despliega `core`. El detalle interno del viaje y `GET /api/v1/viajes/{id}/posiciones` traen `canal` (`normal`, o `caido` con `desde`) para los roles internos con acceso al viaje, solo en un viaje en curso con al menos una unidad con GPS enlazado. El cliente nunca lo recibe. Con el canal caído `tracking` no abre `SIN_SENAL` nuevas; la ya abierta no se reevalúa. El plazo de `SIN_SENAL` por omisión es 90 s (`catalogos` v0.1.12, DEC-170 #16).

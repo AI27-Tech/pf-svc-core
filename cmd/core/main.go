@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/AI27-Tech/pf-pkg-platform-go/auth"
@@ -204,19 +205,12 @@ func run() error {
 	}
 	workers = append(workers, idn.Workers()...)
 
-	// Workers del bus en la raíz (ADR 29 §3): el reemisor convierte el evento
-	// durable sesion.revocada en difusión a todas las réplicas; el heartbeat
-	// mantiene viva la señal de frescura del canal. Nota de despliegue: con N
-	// réplicas de core corren N reemisores y N heartbeats. Es deliberado y seguro
-	// para V1: el consumidor deduplica por sesion_id (reemisión repetida es
-	// inocua) y varios latidos solo refrescan la misma señal. La elección de
-	// líder queda para cuando haya evidencia de que hace falta.
-	reemisor, err := bus.NuevoReemisor(bc.Subscriber, bc.Broadcaster, "reemisor-broadcast", bus.SensibilidadAmplia, []string{"sesion.revocada"})
+	// Workers del bus en la raíz (ADR 29 §3): el reemisor y el latido.
+	busWorkers, err := workersDelBus(bc)
 	if err != nil {
-		return fmt.Errorf("construir reemisor de revocación: %w", err)
+		return err
 	}
-	workers = append(workers, reemisor)
-	workers = append(workers, bus.NuevoEmisorHeartbeat(bc.Broadcaster, 0)) // 0 = intervalo por defecto (5s)
+	workers = append(workers, busWorkers...)
 
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
 	defer cancelWorkers()
@@ -288,10 +282,26 @@ func abrirPools(ctx context.Context, srv *server.Server) (pools, func(), error) 
 // NATS_URL, y solo con el driver por defecto (nats). Con aws o memory, busdriver.Abrir
 // valida y lista las suyas.
 func variablesDelBus(getenv func(string) string) []string {
-	if d := getenv(busdriver.EnvDriver); d == "" || d == "nats" {
+	if d := strings.TrimSpace(getenv(busdriver.EnvDriver)); d == "" || d == "nats" {
 		return []string{busdriver.EnvNATSURL}
 	}
 	return nil
+}
+
+// workersDelBus son los workers del bus que corren en la raíz (ADR 29 §3): el
+// reemisor convierte el evento durable sesion.revocada en difusión a todas las
+// réplicas, y el latido mantiene viva la señal de frescura del canal. Con N
+// réplicas de core corren N reemisores sobre el MISMO consumidor durable
+// (reemisor-broadcast): compiten por los mensajes, así que cada revocación la
+// reemite una sola réplica y la difusión la entrega a todas. Varios latidos solo
+// refrescan la misma señal. La elección de líder queda para cuando haya evidencia
+// de que hace falta.
+func workersDelBus(bc busdriver.Puertos) ([]worker.Worker, error) {
+	reemisor, err := bus.NuevoReemisor(bc.Subscriber, bc.Broadcaster, "reemisor-broadcast", bus.SensibilidadAmplia, []string{"sesion.revocada"})
+	if err != nil {
+		return nil, fmt.Errorf("construir reemisor de revocación: %w", err)
+	}
+	return []worker.Worker{reemisor, bus.NuevoEmisorHeartbeat(bc.Broadcaster, 0)}, nil // 0 = intervalo por defecto (5s)
 }
 
 // abrirBus abre el transporte del bus según BUS_DRIVER y devuelve los puertos que la

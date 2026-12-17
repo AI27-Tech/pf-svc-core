@@ -90,3 +90,72 @@ func TestAbrirBusDriverDesconocidoFalla(t *testing.T) {
 		t.Fatal("un BUS_DRIVER desconocido debió fallar")
 	}
 }
+
+// Los workers del bus en la raíz son el reemisor de sesion.revocada y el latido, y
+// hacen su trabajo: lo publicado al canal durable sale por la difusión, y el latido
+// llega a la difusión. Sin esta prueba nada cubre el cableado de run().
+func TestWorkersDelBusReemitenYLatenPorLaDifusion(t *testing.T) {
+	bc, cerrar, err := abrirBus(context.Background(), env(map[string]string{"BUS_DRIVER": "memory"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cerrar()
+
+	workers, err := workersDelBus(bc)
+	if err != nil {
+		t.Fatalf("workersDelBus: %v", err)
+	}
+	nombres := map[string]bool{}
+	for _, w := range workers {
+		nombres[w.Name()] = true
+	}
+	if len(workers) != 2 || !nombres["bus-durable:reemisor-broadcast"] || !nombres["bus-heartbeat"] {
+		t.Fatalf("workers = %v, se esperaban el reemisor y el latido", nombres)
+	}
+
+	vistos := make(chan bus.Sobre, 8)
+	wd, err := bc.Broadcaster.SubscribeBroadcast(func(_ context.Context, s bus.Sobre) error { vistos <- s; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = wd.Run(ctx) }()
+	for _, w := range workers {
+		go func() { _ = w.Run(ctx) }()
+	}
+
+	rev := bus.Sobre{EventoID: "rev-1", Tipo: "sesion.revocada", Version: 1, AgregadoID: "sesion-1", Sensibilidad: bus.SensibilidadAmplia, OcurridoEn: time.Now().UTC(), Payload: []byte(`{}`)}
+	otro := bus.Sobre{EventoID: "otro-1", Tipo: "viaje.creado", Version: 1, AgregadoID: "V1", Sensibilidad: bus.SensibilidadAmplia, OcurridoEn: time.Now().UTC(), Payload: []byte(`{}`)}
+	if err := bc.Publisher.Publish(ctx, otro); err != nil {
+		t.Fatal(err)
+	}
+	if err := bc.Publisher.Publish(ctx, rev); err != nil {
+		t.Fatal(err)
+	}
+
+	var reemitida bool
+	limite := time.After(6 * time.Second)
+	for !reemitida {
+		select {
+		case s := <-vistos:
+			if s.EventoID == "otro-1" {
+				t.Fatal("el reemisor difundió un tipo fuera de sesion.revocada")
+			}
+			if s.EventoID == "rev-1" {
+				reemitida = true
+			}
+		case <-limite:
+			t.Fatal("la revocación publicada nunca salió por la difusión: el reemisor no está cableado")
+		}
+	}
+}
+
+func TestVariablesDelBusIgnoraEspaciosEnElDriver(t *testing.T) {
+	if got := variablesDelBus(env(map[string]string{"BUS_DRIVER": " aws "})); got != nil {
+		t.Errorf("con \" aws \" no debe exigir NATS_URL: %v", got)
+	}
+	if got := variablesDelBus(env(map[string]string{"BUS_DRIVER": " nats "})); len(got) != 1 {
+		t.Errorf("con \" nats \" sí debe exigir NATS_URL: %v", got)
+	}
+}

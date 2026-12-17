@@ -10,15 +10,39 @@
 - `cmd/core/main.go`: `abrirBus(ctx, getenv)` llama a `busdriver.Abrir` con el registro contractual y devuelve `busdriver.Puertos` (`Publisher`, `Subscriber`, `Broadcaster`); desaparece `busCableado`, que guardaba los tipos concretos de NATS. `variablesDelBus` exige `NATS_URL` solo con el driver por defecto. El reemisor de revocación y el latido pasan de `busnats.*` a `bus.NuevoReemisor` y `bus.NuevoEmisorHeartbeat` (incompatibles en plataforma `v0.1.14`; mismos argumentos).
 - `cmd/core/bus_driver_test.go` (sin etiqueta): variables exigidas por driver, `memory` entrega por el registro contractual real, `aws` sin configuración falla listando lo que falta, driver desconocido falla.
 - `cmd/core/bus_test.go` (etiqueta `nats`): adaptado a la firma nueva.
-- `go.mod`, `go.sum`: plataforma `v0.1.15` (trae el SDK de AWS y `go-redis`; el binario crece unos 3.7 MB).
+- `go.mod`, `go.sum`: plataforma `v0.1.15` (trae el SDK de AWS y `go-redis`; el binario de core pasa de 38.2 a 56.3 MB, unos 18 MB).
+- `cmd/core/main.go`: `workersDelBus` agrupa el reemisor y el latido para poder probarlos; `variablesDelBus` ignora espacios alrededor de `BUS_DRIVER`, igual que `Abrir`.
+- `cmd/core/bus_driver_test.go`: `workersDelBus` reemite lo publicado como `sesion.revocada` por la difusión y no difunde otros tipos, y trae el reemisor y el latido.
 
 **Variables con `BUS_DRIVER=aws`:** `BUS_AWS_TEMA_AMPLIA`, `BUS_AWS_TEMA_RESTRINGIDA`, `BUS_AWS_COLAS` (JSON `{"<consumidor>": {"url": "...", "dlq_url": "..."}}`) y `REDIS_URL`. Credenciales y región, por la cadena estándar de AWS.
 
-**Consumidores que core necesita en `BUS_AWS_COLAS` (12)**, descubiertos arrancando core con `aws` contra moto: `reemisor-broadcast`, `operacion-catalogos`, `operacion-alcance`, `operacion-sin-senal`, `operacion-emergencia` (superficie **restringida**; los demás, amplia), `reportes`, `reportes-alcance`, `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`. Cada cola lleva su DLQ, entrega cruda de SNS y política de filtro por el tipo de evento. Un consumidor que falte hace que core falle al arrancar con su nombre, de uno en uno.
+**Consumidores que core necesita en `BUS_AWS_COLAS` (12)**, con la superficie del tema al que cuelga cada cola y los tipos que su política de filtro de SNS debe dejar pasar (una política más estrecha que el código descarta eventos sin avisar):
+
+| Cola | Superficie | Tipos |
+|---|---|---|
+| `reemisor-broadcast` | amplia | `sesion.revocada` |
+| `operacion-catalogos` | amplia | `catalogo.actualizado` |
+| `operacion-alcance` | amplia | `alcance.cambiado` |
+| `operacion-emergencia` | **restringida** | `emergencia.nota_agregada` |
+| `operacion-sin-senal` | amplia | `sin_senal.detectado`, `sin_senal.recuperado` |
+| `reportes` | amplia | `viaje.creado`, `viaje.estado_cambiado`, `viaje.asignado`, `viaje.reasignado` |
+| `reportes-alcance` | amplia | `alcance.cambiado` |
+| `mensajeria-conversacion-habilitada` | amplia | `viaje.mensajeria_habilitada` |
+| `mensajeria-conversacion-cerrada` | amplia | `viaje.cerrado` |
+| `mensajeria-conversacion-solicitud` | amplia | `solicitud.creada`, `solicitud.estado_cambiado` |
+| `mensajeria-roles` | amplia | `rol.asignado`, `rol.revocado`, `sujeto.desactivado`, `sujeto.reactivado` |
+| `mensajeria-alcance` | amplia | `alcance.cambiado` |
+
+Cada cola lleva su DLQ y entrega cruda de SNS. `mensajeria-catalogos` **no** se crea en core a propósito: `mensajeria` la crea solo con `Deps.Catalogos` y core lo pasa en `nil`; si algún día se cablea, core fallará al arrancar con su nombre. Un consumidor que falte hace que core falle al arrancar con su nombre, de uno en uno. Los tipos salen de las ramas `-d` de `operacion`, `reportes` y `mensajeria` en las versiones que core fija.
+
+**Límites conocidos con `aws`:**
+- La difusión es efímera: una revocación se pierde si ninguna réplica está suscrita a Redis en ese instante. Si Redis cae unos 2.5 min, el reemisor agota los 5 intentos (30 s cada uno) y la revocación va a la DLQ de `reemisor-broadcast`; solo converge por el snapshot y el latido (ADR 26). Hay que decidir si esa DLQ se vigila o se reprocesa.
+- Los logs de `bus/aws` salen por `slog.Default()`, en texto, no por el logger JSON de core (core no llama `slog.SetDefault`), igual que otros logs que ya salían así.
 
 **Cómo se probó:**
 - `go build`, `go vet`, `gofmt` y `go test ./...` en verde; las pruebas con etiqueta `nats`, contra NATS real.
 - Arranque real: core compilado para linux/arm64 con `BUS_DRIVER=aws` contra Postgres, moto (SNS y SQS), Redis y el emisor de JWKS. `/ready` responde 200 con los 25 workers en `ok` (incluidos los 12 consumidores `bus-durable:*`, el latido y el reemisor), y los latidos llegan por Redis cada 5 s.
+- Revisión semántica (`.scratch/semantic-review/core-132.md`): con dos réplicas, sobre NATS y sobre SQS en moto con Redis, cada revocación se reemitió una sola vez y las dos réplicas recibieron las 10.
 - No probado: entrega de un evento de dominio de punta a punta desde core (no se disparó una acción que escriba en la outbox), ni contra SNS, SQS y ElastiCache reales (espera a E0-T11 y E0-T12).
 
 **Archivos modificados:** `cmd/core/main.go`, `cmd/core/bus_test.go`, `cmd/core/bus_driver_test.go`, `go.mod`, `go.sum`, `CHANGELOG.md`.

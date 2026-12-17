@@ -30,7 +30,7 @@ import (
 
 	"github.com/AI27-Tech/pf-pkg-platform-go/auth"
 	"github.com/AI27-Tech/pf-pkg-platform-go/bus"
-	busnats "github.com/AI27-Tech/pf-pkg-platform-go/bus/nats"
+	busdriver "github.com/AI27-Tech/pf-pkg-platform-go/bus/driver"
 	"github.com/AI27-Tech/pf-pkg-platform-go/config"
 	"github.com/AI27-Tech/pf-pkg-platform-go/observability"
 	"github.com/AI27-Tech/pf-pkg-platform-go/pgxpool"
@@ -66,10 +66,6 @@ const (
 	envDBReportes      = "DB_SVC_REPORTES_URL"
 	envDBIdentidad     = "DB_SVC_IDENTIDAD_URL"
 	envDBMensajeria    = "DB_SVC_MENSAJERIA_URL"
-	// envNATSURL es la URL del broker de eventos (ADR 29/32). El bus es parte
-	// del camino de datos: core falla al arrancar si no responde, igual que con
-	// los pools (ver abrirBus).
-	envNATSURL = "NATS_URL"
 	// envMensajeriaDisponibleMinutos es N de DEC-128 en minutos, la misma clave
 	// que lee el cmd de mensajeria; vacío o inválido, 30.
 	envMensajeriaDisponibleMinutos = "MENSAJERIA_DISPONIBLE_MINUTOS"
@@ -121,7 +117,7 @@ func run() error {
 	for _, r := range rolesDeBD {
 		requeridas = append(requeridas, r.env)
 	}
-	requeridas = append(requeridas, envNATSURL)
+	requeridas = append(requeridas, variablesDelBus(os.Getenv)...)
 	cfg, err := config.Load(requeridas...)
 	if err != nil {
 		return err
@@ -169,11 +165,13 @@ func run() error {
 	}
 	defer cerrarPools()
 
-	// 5b. Bus de eventos (ADR 29/32): abre la conexión al broker y construye los
-	//     puertos que la raíz reparte (Publisher durable para el outbox de
-	//     identidad, Broadcaster para la difusión de revocación). Falla al
-	//     arrancar si NATS no responde: el bus es parte del camino de datos.
-	bc, cerrarBus, err := abrirBus(os.Getenv(envNATSURL))
+	// 5b. Bus de eventos (ADR 29/37): según BUS_DRIVER abre NATS (default), SNS y
+	//     SQS con Redis para la difusión (aws) o el bus en memoria, y construye los
+	//     puertos que la raíz reparte (Publisher y Subscriber durables para el
+	//     outbox y los consumidores, Broadcaster para la difusión de revocación).
+	//     Falla al arrancar si NATS o Redis no responden: el bus es parte del
+	//     camino de datos.
+	bc, cerrarBus, err := abrirBus(ctx, os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -186,7 +184,7 @@ func run() error {
 	//    devauth) se inyecta en bff.Deps.Verificador. bff recibe el Broadcaster y
 	//    construye internamente su proyección de tombstones y su consumidor de
 	//    sesion.revocada (bff v0.1.3).
-	modules, idn, err := construirModulos(pls, bc.durable, bc.durable, bc.conexion, autenticador, proveedor, tokens, logger)
+	modules, idn, err := construirModulos(pls, bc.Publisher, bc.Subscriber, bc.Broadcaster, autenticador, proveedor, tokens, logger)
 	if err != nil {
 		return err
 	}
@@ -213,12 +211,12 @@ func run() error {
 	// para V1: el consumidor deduplica por sesion_id (reemisión repetida es
 	// inocua) y varios latidos solo refrescan la misma señal. La elección de
 	// líder queda para cuando haya evidencia de que hace falta.
-	reemisor, err := busnats.NuevoReemisor(bc.durable, bc.conexion, "reemisor-broadcast", bus.SensibilidadAmplia, []string{"sesion.revocada"})
+	reemisor, err := bus.NuevoReemisor(bc.Subscriber, bc.Broadcaster, "reemisor-broadcast", bus.SensibilidadAmplia, []string{"sesion.revocada"})
 	if err != nil {
 		return fmt.Errorf("construir reemisor de revocación: %w", err)
 	}
 	workers = append(workers, reemisor)
-	workers = append(workers, busnats.NuevoEmisorHeartbeat(bc.conexion, 0)) // 0 = intervalo por defecto (5s)
+	workers = append(workers, bus.NuevoEmisorHeartbeat(bc.Broadcaster, 0)) // 0 = intervalo por defecto (5s)
 
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
 	defer cancelWorkers()
@@ -286,33 +284,28 @@ func abrirPools(ctx context.Context, srv *server.Server) (pools, func(), error) 
 	}, cerrar, nil
 }
 
-// bus agrupa los puertos del bus que la raíz cablea desde una sola conexión
-// NATS. Guarda los tipos concretos porque el reemisor necesita el *Durable (se
-// suscribe al stream) y el heartbeat necesita el Broadcaster (la *Conexion lo
-// es). El Publisher durable lo usa el relay de outbox de identidad.
-type busCableado struct {
-	conexion *busnats.Conexion // Broadcaster: difusión de sesion.revocada (ADR 26 §3)
-	durable  *busnats.Durable  // Publisher durable (outbox) + base del reemisor
+// variablesDelBus son las variables que core exige al arrancar para el bus: solo
+// NATS_URL, y solo con el driver por defecto (nats). Con aws o memory, busdriver.Abrir
+// valida y lista las suyas.
+func variablesDelBus(getenv func(string) string) []string {
+	if d := getenv(busdriver.EnvDriver); d == "" || d == "nats" {
+		return []string{busdriver.EnvNATSURL}
+	}
+	return nil
 }
 
-// abrirBus conecta al broker de eventos y construye los puertos del bus que la
-// raíz reparte. El Registry sale del registro contractual de tipos
-// (busregistry.Nuevo, DEC-050): el bus valida tipo/versión y deriva la clave de
-// orden sin conocer nombres de evento. Falla al arrancar si NATS no responde (el
-// bus es parte del camino de datos). Devuelve un cierre que drena y cierra la
-// conexión al apagar.
-func abrirBus(natsURL string) (busCableado, func(), error) {
-	conexion, err := busnats.Conectar(natsURL)
+// abrirBus abre el transporte del bus según BUS_DRIVER y devuelve los puertos que la
+// raíz reparte, con un cierre que drena y cierra las conexiones al apagar. El
+// Registry sale del registro contractual de tipos (busregistry.Nuevo, DEC-050): el
+// bus valida tipo/versión y deriva la clave de orden sin conocer nombres de evento.
+// Falla al arrancar si el transporte no responde (el bus es parte del camino de
+// datos).
+func abrirBus(ctx context.Context, getenv func(string) string) (busdriver.Puertos, func(), error) {
+	p, cerrar, err := busdriver.Abrir(ctx, busregistry.Nuevo(), getenv)
 	if err != nil {
-		return busCableado{}, func() {}, fmt.Errorf("conectar al bus: %w", err)
+		return busdriver.Puertos{}, func() {}, fmt.Errorf("abrir el bus: %w", err)
 	}
-	durable, err := busnats.Nuevo(conexion, busregistry.Nuevo(), busnats.OpcionesDurable{})
-	if err != nil {
-		_ = conexion.Cerrar()
-		return busCableado{}, func() {}, fmt.Errorf("construir bus durable: %w", err)
-	}
-	cerrar := func() { _ = conexion.Cerrar() }
-	return busCableado{conexion: conexion, durable: durable}, cerrar, nil
+	return p, cerrar, nil
 }
 
 // montarRutas monta en el mux público SOLO las rutas de bff: bff es la única

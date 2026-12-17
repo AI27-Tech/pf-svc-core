@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## 2026-12-17 17:55 — Bus por `BUS_DRIVER`: core corre sobre SNS/SQS y Redis, además de NATS (E0-T13)
+
+**Resumen:** core elige el transporte del bus al arrancar con `BUS_DRIVER` (`nats`, el default y el comportamiento de antes; `aws`; `memory`). Con `aws`, los eventos de dominio van por SNS FIFO y SQS FIFO y la difusión de `sesion.revocada` a las réplicas, por Redis (ADR 37 §5). Sube `pf-pkg-platform-go` de `v0.1.13` a `v0.1.15`.
+
+**Compatibilidad:** sin `BUS_DRIVER` todo igual: NATS y `NATS_URL` obligatoria. Con `aws` o `memory`, `NATS_URL` ya no se exige. El texto del error de conexión a NATS ya no incluye la URL.
+
+**Cambios:**
+- `cmd/core/main.go`: `abrirBus(ctx, getenv)` llama a `busdriver.Abrir` con el registro contractual y devuelve `busdriver.Puertos` (`Publisher`, `Subscriber`, `Broadcaster`); desaparece `busCableado`, que guardaba los tipos concretos de NATS. `variablesDelBus` exige `NATS_URL` solo con el driver por defecto. El reemisor de revocación y el latido pasan de `busnats.*` a `bus.NuevoReemisor` y `bus.NuevoEmisorHeartbeat` (incompatibles en plataforma `v0.1.14`; mismos argumentos).
+- `cmd/core/bus_driver_test.go` (sin etiqueta): variables exigidas por driver, `memory` entrega por el registro contractual real, `aws` sin configuración falla listando lo que falta, driver desconocido falla.
+- `cmd/core/bus_test.go` (etiqueta `nats`): adaptado a la firma nueva.
+- `go.mod`, `go.sum`: plataforma `v0.1.15` (trae el SDK de AWS y `go-redis`; el binario crece unos 3.7 MB).
+
+**Variables con `BUS_DRIVER=aws`:** `BUS_AWS_TEMA_AMPLIA`, `BUS_AWS_TEMA_RESTRINGIDA`, `BUS_AWS_COLAS` (JSON `{"<consumidor>": {"url": "...", "dlq_url": "..."}}`) y `REDIS_URL`. Credenciales y región, por la cadena estándar de AWS.
+
+**Consumidores que core necesita en `BUS_AWS_COLAS` (12)**, descubiertos arrancando core con `aws` contra moto: `reemisor-broadcast`, `operacion-catalogos`, `operacion-alcance`, `operacion-sin-senal`, `operacion-emergencia` (superficie **restringida**; los demás, amplia), `reportes`, `reportes-alcance`, `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`. Cada cola lleva su DLQ, entrega cruda de SNS y política de filtro por el tipo de evento. Un consumidor que falte hace que core falle al arrancar con su nombre, de uno en uno.
+
+**Cómo se probó:**
+- `go build`, `go vet`, `gofmt` y `go test ./...` en verde; las pruebas con etiqueta `nats`, contra NATS real.
+- Arranque real: core compilado para linux/arm64 con `BUS_DRIVER=aws` contra Postgres, moto (SNS y SQS), Redis y el emisor de JWKS. `/ready` responde 200 con los 25 workers en `ok` (incluidos los 12 consumidores `bus-durable:*`, el latido y el reemisor), y los latidos llegan por Redis cada 5 s.
+- No probado: entrega de un evento de dominio de punta a punta desde core (no se disparó una acción que escriba en la outbox), ni contra SNS, SQS y ElastiCache reales (espera a E0-T11 y E0-T12).
+
+**Archivos modificados:** `cmd/core/main.go`, `cmd/core/bus_test.go`, `cmd/core/bus_driver_test.go`, `go.mod`, `go.sum`, `CHANGELOG.md`.
+
 ## 2026-12-15 10:20 — Comentario del umbral de alerta sin señal: 90 s (DEC-170 #16)
 
 **Resumen:** el comentario de `ObtenerUmbralAlertaSinSenal` decía 60 s como valor sembrado; la migración 0019 de `catalogos` lo sube a 90 s. Solo comentario, sin cambio de comportamiento.

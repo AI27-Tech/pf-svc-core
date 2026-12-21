@@ -41,7 +41,7 @@ Adaptadores en proceso cableados:
 | `operacion/catalogos/reportes → identidad` (restringida, DEC-051) | `RevocacionEnProceso` | `operacion.Revocacion`, `catalogos.RevocacionPort`, `reportes.RevocacionPort` |
 | `bff → operacion` | `BFFOperacionEnProceso` | `bff.OperacionPort` |
 | `bff → identidad` | `BFFIdentidadEnProceso` | `bff.IdentidadPort` |
-| `operacion/reportes/mensajeria → identidad` (`listarAlcances`, DEC-149 #20) | sin adaptador: `identidad.Consultas().Alcances()` (el presupuesto lo aplica la reconstrucción del consumidor) | `operacion.Alcances`, `reportes.AlcancesPort`, `mensajeria.Alcances` |
+| `operacion/reportes → identidad` (`listarAlcances`, DEC-149 #20) | sin adaptador: `identidad.Consultas().Alcances()` (el presupuesto lo aplica la reconstrucción del consumidor) | `operacion.Alcances`, `reportes.AlcancesPort` |
 
 **Scaffold / brechas conocidas:** los servicios de dominio de los módulos son
 scaffold, así que las llamadas síncronas devuelven "no implementado" en runtime;
@@ -103,6 +103,12 @@ contra el JWKS, expiración, `aud` e `iss`, y exige las tres variables:
 | `JWKS_URL` | `<realm>/protocol/openid-connect/certs` |
 | `JWT_AUDIENCE` | `ai27-internal` (mapper de audiencia del realm) |
 | `JWT_ISSUER` | `<realm>`, p. ej. `https://auth.<dominio>/realms/ai27` |
+
+Variable obligatoria de mensajeria (E0-T14):
+
+| Variable | Valor |
+|---|---|
+| `MENSAJERIA_BASE_URL` | **Obligatoria.** URL base del desplegable `mensajeria` (p. ej. `http://mensajeria:8080`). `core` ya no compone `mensajeria` (E0-T14, ADR 17): `bff` la llama por HTTP con `bffhttp.NewMensajeriaHTTP`, propaga el Bearer del usuario y aplica `bff.PresupuestoMensajeria` (2 s). Sin ella, o con un valor que no sea URL http/https con host, `core` termina al arrancar con un error que nombra la variable |
 
 Variable opcional de tracking (DEC-159 corte C):
 

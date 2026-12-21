@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## 2026-12-21 18:05 — `core` sin `mensajeria`: `bff → mensajeria` por HTTP (E0-T14 paso 2)
+
+**Resumen:** `core` deja de componer `mensajeria` en proceso (ADR 17, DEC-182). `mensajeria` corre solo como su desplegable (`cmd/mensajeria`) y el `bff` de `core` la llama con `bffhttp.NewMensajeriaHTTP`, que propaga el Bearer del usuario. Queda un solo relay de outbox de `mensajeria` y `core` ya no abre sus consumidores. Sin cambios de pines.
+
+**Cambios:**
+- `cmd/core/main.go`: se quita `mensajeria.New`, el pool `svc_mensajeria` (`DB_SVC_MENSAJERIA_URL`), `MENSAJERIA_DISPONIBLE_MINUTOS` y el módulo de la lista de módulos. `mensajeriaDesdeEnv` lee `MENSAJERIA_BASE_URL` (obligatoria; error fijo que nombra la variable y no filtra el valor) y construye el adaptador HTTP del `bff` (presupuesto `bff.PresupuestoMensajeria`).
+- `internal/adapters`: se borran `bff_mensajeria.go` y su prueba (adaptador en proceso, sin uso). `bff_emergencias_por_id.go` pasa a `bff_detalle_reaccion.go` y conserva solo las lecturas de operacion y catalogos.
+- `cmd/core/wiring_test.go`: `mensajeria-alcance` sale de los workers esperados; la prueba de consumidores de `mensajeria` se cambia por `TestCoreNoAbreWorkersDeMensajeria`; nueva `TestMensajeriaDesdeEnv`.
+- `cmd/core/humo_integration_test.go`: el humo ya no verifica la conversación (pasos 6 a 8); eso lo cubre el arnés de dos procesos.
+- `README.md`: `MENSAJERIA_BASE_URL` y arista `mensajeria → identidad` fuera de la tabla en proceso.
+- `cmd/migrate` no cambia: sigue aplicando las migraciones de `mensajeria` (bootstrap de base). `go.mod` sigue requiriendo `pf-svc-mensajeria` solo por `migrations`.
+
+**Despliegue:** `core` y `mensajeria` deben cambiar a la vez. `core` nuevo exige `MENSAJERIA_BASE_URL`; `core` deja de leer las colas `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`, que pasan a `cmd/mensajeria`.
+
+**Archivos modificados:**
+- `cmd/core/main.go`
+- `cmd/core/wiring_test.go`
+- `cmd/core/humo_integration_test.go`
+- `internal/adapters/bff_mensajeria.go` (eliminado)
+- `internal/adapters/bff_mensajeria_test.go` (eliminado)
+- `internal/adapters/bff_detalle_reaccion.go` (antes `bff_emergencias_por_id.go`)
+- `README.md`
+- `CHANGELOG.md`
+
 ## 2026-12-21 16:55 — Sube `pf-pkg-platform-go` a `v0.1.18`: un corte de Redis ya no tumba `/ready`
 
 **Resumen:** el `Ready` de la difusión Redis ya no hace `Ping` (PR #73 de plataforma), así que un corte de Redis con la réplica ya arrancada deja de devolver 503 en `/ready`. Como core compone bff, operacion y mensajeria, el efecto solo llega a producción con este bump. Sin cambios de código.

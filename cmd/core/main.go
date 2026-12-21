@@ -27,7 +27,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/AI27-Tech/pf-pkg-platform-go/auth"
 	"github.com/AI27-Tech/pf-pkg-platform-go/bus"
@@ -44,7 +43,6 @@ import (
 	"github.com/AI27-Tech/pf-svc-core/internal/adapters"
 	"github.com/AI27-Tech/pf-svc-core/internal/busregistry"
 	identidad "github.com/AI27-Tech/pf-svc-identidad"
-	mensajeria "github.com/AI27-Tech/pf-svc-mensajeria"
 	operacion "github.com/AI27-Tech/pf-svc-operacion"
 	reportes "github.com/AI27-Tech/pf-svc-reportes"
 )
@@ -66,10 +64,9 @@ const (
 	envDBOpSolicitudes = "DB_OP_SOLICITUDES_URL"
 	envDBReportes      = "DB_SVC_REPORTES_URL"
 	envDBIdentidad     = "DB_SVC_IDENTIDAD_URL"
-	envDBMensajeria    = "DB_SVC_MENSAJERIA_URL"
-	// envMensajeriaDisponibleMinutos es N de DEC-128 en minutos, la misma clave
-	// que lee el cmd de mensajeria; vacío o inválido, 30.
-	envMensajeriaDisponibleMinutos = "MENSAJERIA_DISPONIBLE_MINUTOS"
+	// envMensajeriaBaseURL es la URL del desplegable mensajeria (ADR 17, E0-T14):
+	// bff → mensajeria va siempre por HTTP. Es obligatoria al arrancar.
+	envMensajeriaBaseURL = "MENSAJERIA_BASE_URL"
 	// envProcesamientoBaseURL es la URL del desplegable tracking (DEC-159 corte C).
 	// Es opcional: sin ella la ruta de posiciones del bff responde 503 `degradado`.
 	envProcesamientoBaseURL = "PROCESAMIENTO_BASE_URL"
@@ -89,7 +86,6 @@ var rolesDeBD = []struct {
 	{envDBOpSolicitudes, "op_solicitudes"},
 	{envDBReportes, "svc_reportes"},
 	{envDBIdentidad, "svc_identidad"},
-	{envDBMensajeria, "svc_mensajeria"},
 }
 
 // module es la superficie pública que cada pf-svc-* expone a la raíz (00-indice
@@ -196,7 +192,7 @@ func run() error {
 	// 7. Arrancar los workers que cada módulo declare, más los del bus de la
 	//    raíz, y drenarlos al apagar. identidad aporta su relay de outbox (que
 	//    publica sesion.revocada y alcance.cambiado); bff aporta su consumidor de
-	//    sesion.revocada, y operacion, reportes y mensajeria su consumidor de
+	//    sesion.revocada, y operacion y reportes su consumidor de
 	//    alcance.cambiado, todos con reconstrucción por snapshot. RunGroup
 	//    registra el Ready de cada worker en la readiness del proceso.
 	var workers []worker.Worker
@@ -240,7 +236,6 @@ type pools struct {
 	opSolicitudes *pgxpool.Pool
 	reportes      *pgxpool.Pool
 	identidad     *pgxpool.Pool
-	mensajeria    *pgxpool.Pool
 }
 
 // abrirPools abre un pool por cada rol declarado en rolesDeBD, lo registra en la
@@ -274,7 +269,6 @@ func abrirPools(ctx context.Context, srv *server.Server) (pools, func(), error) 
 		opSolicitudes: abiertos["op_solicitudes"],
 		reportes:      abiertos["svc_reportes"],
 		identidad:     abiertos["svc_identidad"],
-		mensajeria:    abiertos["svc_mensajeria"],
 	}, cerrar, nil
 }
 
@@ -376,7 +370,7 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 	// catalogos: hoja del grafo, un pool/rol. Su única arista saliente es la
 	// restringida a identidad para revocación (DEC-051), resuelta en proceso.
 	// Recibe el bus para el relay de su outbox: publica catalogo.actualizado,
-	// que invalida las cachés de operacion y mensajeria (DT-22).
+	// que invalida la caché de operacion (DT-22).
 	cat, err := catalogos.New(catalogos.Pools{Catalogos: p.catalogos}, catalogos.Deps{
 		Revocacion:   adapters.NewRevocacionCatalogos(idn.Consultas()),
 		BusPublisher: busPublisher,
@@ -397,11 +391,11 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 	// responde 503.
 	//
 	// Alcance del monitoreo por cliente (DEC-149 #20, #22): con Subscriber,
-	// operacion, reportes y mensajeria abren cada uno su durable de
-	// alcance.cambiado (operacion-alcance, reportes-alcance, mensajeria-alcance),
+	// operacion y reportes abren cada uno su durable de
+	// alcance.cambiado (operacion-alcance, reportes-alcance),
 	// y con Alcances lo envuelven con la reconstrucción por snapshot + cursor, que
 	// deja la réplica not-ready hasta converger. Alcances es la sub-fachada en
-	// proceso de identidad, sin adaptador: los tres puertos están tipados con el
+	// proceso de identidad, sin adaptador: los puertos están tipados con el
 	// contrato y el presupuesto de cada llamada lo aplica la reconstrucción, así
 	// que lo comparten con su adaptador HTTP (I3) sin duplicarlo aquí.
 	alcances := idn.Consultas().Alcances()
@@ -443,32 +437,9 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 		return nil, nil, fmt.Errorf("construir reportes: %w", err)
 	}
 
-	// mensajeria: dos pools del rol svc_mensajeria (Chat y Despacho). En V1 no hay
-	// worker de despacho (DEC-023), así que ambos se cablean con el MISMO pool:
-	// Chat y Despacho son el mismo rol, no se viola I1 (la separación es de
-	// presupuesto, no de rol), y no se abre una conexión que V1 no ejercita.
-	// Upgrade: abrir un segundo pool svc_mensajeria para Despacho cuando el worker
-	// de despacho exista. Sus aristas a catalogos y a identidad (revocación) son
-	// HTTP por diseño (mensajeria.md (f)); en el compuesto quedan nil en V1, igual
-	// que otras deps opcionales del scaffold. La excepción es Alcances
-	// (listarAlcances, DEC-149 #20), en proceso como en operacion y reportes: sin
-	// ella, su proyección de alcance.cambiado solo se llenaría con eventos nuevos.
-	// Recibe el bus para su relay de outbox y sus consumidores.
-	msg, err := mensajeria.New(mensajeria.Pools{
-		Chat:     p.mensajeria,
-		Despacho: p.mensajeria,
-	}, mensajeria.Deps{
-		Publisher:         busPublisher,
-		Subscriber:        subscriber,
-		Alcances:          alcances,
-		VentanaDisponible: time.Duration(config.GetEnvInt(envMensajeriaDisponibleMinutos, 30)) * time.Minute,
-	})
-	if err != nil {
-		return nil, nil, fmt.Errorf("construir mensajeria: %w", err)
-	}
-
 	// bff: sin pool (no es dueño de datos). Aristas en proceso a operacion,
-	// identidad, catalogos (E8-T11) y mensajeria (E7). El verificador JWT es el
+	// identidad, catalogos (E8-T11) y reportes; a mensajeria, por HTTP (ADR 17:
+	// es otro desplegable). El verificador JWT es el
 	// autenticador real o el stub devauth. Recibe el Broadcaster: bff construye
 	// internamente su proyección de tombstones, el consumidor de sesion.revocada
 	// que la alimenta, la frescura, el fallback a identidad y la reconstrucción
@@ -477,12 +448,16 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 	if err != nil {
 		return nil, nil, err
 	}
+	msgBFF, err := mensajeriaDesdeEnv(os.Getenv(envMensajeriaBaseURL))
+	if err != nil {
+		return nil, nil, err
+	}
 	front, err := bff.New(bff.Pools{}, bff.Deps{
 		Procesamiento: proc,
 		Operacion:     adapters.NewBFFOperacion(op.Consultas()),
 		Identidad:     adapters.NewBFFIdentidad(idn.Consultas()),
 		Catalogos:     adapters.NewBFFCatalogos(cat.Consultas(), cat.Comandos()),
-		Mensajeria:    adapters.NewBFFMensajeria(msg.Emergencias(), msg.Conversaciones()),
+		Mensajeria:    msgBFF,
 		Reportes:      adapters.NewBFFReportes(rep.Consultas()),
 		Verificador:   autenticador,
 		Broadcaster:   broadcaster,
@@ -491,10 +466,30 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 		return nil, nil, fmt.Errorf("construir bff: %w", err)
 	}
 
-	logger.Info("módulos cableados: identidad + catalogos + operacion + reportes + mensajeria + bff (aristas co-ubicadas en proceso)")
+	logger.Info("módulos cableados: identidad + catalogos + operacion + reportes + bff (aristas co-ubicadas en proceso; mensajeria y tracking, por HTTP)")
 	// identidad va por separado: su Routes tiene otra firma y no se monta
 	// (DEC-137). Entra igual en la recolección de Workers.
-	return []module{cat, op, rep, msg, front}, idn, nil
+	return []module{cat, op, rep, front}, idn, nil
+}
+
+// errMensajeriaURL es fijo a propósito: solo nombra la variable, nunca el valor.
+var errMensajeriaURL = errors.New("MENSAJERIA_BASE_URL inválida o sin definir: se espera una URL http/https con host")
+
+// mensajeriaDesdeEnv construye el adaptador HTTP bff → mensajeria (ADR 17: otro
+// desplegable). Es obligatorio: sin URL core no arranca. El adaptador propaga el
+// Bearer del usuario y aplica bff.PresupuestoMensajeria por llamada (I3).
+func mensajeriaDesdeEnv(baseURL string) (bff.MensajeriaPort, error) {
+	// El error de url.Parse trae la URL cruda (con user:pass@ si los hay), así que
+	// ningún error de aquí la repite ni se envuelve con %w.
+	u, err := url.Parse(baseURL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errMensajeriaURL
+	}
+	a, err := bffhttp.NewMensajeriaHTTP(baseURL, nil)
+	if err != nil {
+		return nil, errMensajeriaURL
+	}
+	return a, nil
 }
 
 // errProcesamientoURL es fijo a propósito: solo nombra la variable, nunca el valor.

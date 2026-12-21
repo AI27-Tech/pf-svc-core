@@ -48,6 +48,7 @@ func nombresDeWorkers(t *testing.T, b *busmem.Bus, conSubscriber bool) []string 
 // pasa a RunGroup (sin los del bus de la raíz).
 func workersDe(t *testing.T, b *busmem.Bus, conSubscriber bool) []worker.Worker {
 	t.Helper()
+	t.Setenv(envMensajeriaBaseURL, "http://mensajeria:8080")
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	var sub bus.Subscriber
 	if conSubscriber {
@@ -65,7 +66,7 @@ func workersDe(t *testing.T, b *busmem.Bus, conSubscriber bool) []worker.Worker 
 }
 
 // TestAlcanceWorkersConReconstruccion (DEC-149 #20): con Subscriber, operacion,
-// reportes y mensajeria aportan su worker de alcance.cambiado y entran al grupo
+// y reportes aportan su worker de alcance.cambiado y entran al grupo
 // que arranca run(). Que cada uno salga con el nombre de la reconstrucción
 // ("<modulo>-alcance", no "bus-durable:...") y not-ready antes de converger
 // prueba que recibió Deps.Alcances: sin él, el worker sería la suscripción
@@ -78,7 +79,7 @@ func TestAlcanceWorkersConReconstruccion(t *testing.T) {
 		con[w.Name()] = w
 		nombres = append(nombres, w.Name())
 	}
-	for _, nombre := range []string{"operacion-alcance", "reportes-alcance", "mensajeria-alcance"} {
+	for _, nombre := range []string{"operacion-alcance", "reportes-alcance"} {
 		w, ok := con[nombre]
 		if !ok {
 			t.Errorf("falta el worker %q entre %v", nombre, nombres)
@@ -154,7 +155,7 @@ func TestOperacionConsumeCatalogosConSubscriber(t *testing.T) {
 
 // TestCatalogosAportaRelay (DT-22): core le pasa el bus a catalogos, así que su
 // relay de outbox entra en la recolección de Workers y catalogo.actualizado
-// llega a los consumidores de operacion y mensajeria.
+// llega al consumidor de operacion.
 func TestCatalogosAportaRelay(t *testing.T) {
 	nombres := nombresDeWorkers(t, busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{}), true)
 	if !contieneSubcadena(nombres, "outbox-relay:catalogos") {
@@ -166,20 +167,37 @@ func TestCatalogosAportaRelay(t *testing.T) {
 	}
 }
 
-// TestMensajeriaConsumeSolicitudesYRoles (DEC-148 #5, #30, #31): con Subscriber,
-// mensajeria abre los durables de la solicitud (solicitud.creada y
-// solicitud.estado_cambiado) y de rol vigente (rol.asignado, rol.revocado,
-// sujeto.*); sin Subscriber no abre ninguno. Sin el segundo, toda transferencia
-// de una solicitud responde 409.
-func TestMensajeriaConsumeSolicitudesYRoles(t *testing.T) {
-	con := nombresDeWorkers(t, busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{}), true)
-	sin := nombresDeWorkers(t, busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{}), false)
-	for _, d := range []string{"mensajeria-conversacion-solicitud", "mensajeria-roles"} {
-		if !contieneSubcadena(con, d) {
-			t.Errorf("falta el durable %q entre %v", d, con)
+// TestCoreNoAbreWorkersDeMensajeria (E0-T14, ADR 17): mensajeria corre como su
+// propio desplegable, con su relay de outbox y sus consumidores. Si core abriera
+// alguno, habría dos relays sobre el mismo esquema y los durables se disputarían.
+func TestCoreNoAbreWorkersDeMensajeria(t *testing.T) {
+	for _, conSub := range []bool{true, false} {
+		nombres := nombresDeWorkers(t, busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{}), conSub)
+		if contieneSubcadena(nombres, "mensajeria") {
+			t.Errorf("conSubscriber=%v: core no debe abrir workers de mensajeria; nombres=%v", conSub, nombres)
 		}
-		if contieneSubcadena(sin, d) {
-			t.Errorf("sin Subscriber no debía haber %q; sin=%v", d, sin)
+	}
+}
+
+// TestMensajeriaDesdeEnv: MENSAJERIA_BASE_URL es obligatoria. Sin ella, o inválida,
+// falla al arrancar con un error fijo que nombra la variable y no filtra el valor.
+func TestMensajeriaDesdeEnv(t *testing.T) {
+	p, err := mensajeriaDesdeEnv("http://mensajeria:8080")
+	if err != nil || p == nil {
+		t.Fatalf("con URL: se esperaba adaptador, llegó (%v, %v)", p, err)
+	}
+	for _, u := range []string{"", "http://user:pass@host:abc/x", "http://us er:pass@h", "mensajeria:8080", "ftp://mensajeria", "http://", "/solo/ruta"} {
+		p, err := mensajeriaDesdeEnv(u)
+		if err == nil || p != nil {
+			t.Fatalf("%q: se esperaba error, llegó (%v, %v)", u, p, err)
+		}
+		if !strings.Contains(err.Error(), envMensajeriaBaseURL) {
+			t.Errorf("%q: el error no nombra la variable: %v", u, err)
+		}
+		for _, filtrado := range []string{"user", "pass"} {
+			if strings.Contains(err.Error(), filtrado) {
+				t.Errorf("%q: el error filtra %q: %v", u, filtrado, err)
+			}
 		}
 	}
 }
@@ -276,6 +294,7 @@ func muxPublico(t *testing.T) *http.ServeMux {
 // muxPublicoEIdentidad es muxPublico y además devuelve el módulo identidad.
 func muxPublicoEIdentidad(t *testing.T) (*http.ServeMux, *identidad.Module) {
 	t.Helper()
+	t.Setenv(envMensajeriaBaseURL, "http://mensajeria:8080")
 	b := busmem.Nuevo(busregistry.Nuevo(), busmem.Opciones{})
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	modules, idn, err := construirModulos(pools{}, b, b, b, autenticadorNulo{}, idpDePrueba(t), nil, logger)

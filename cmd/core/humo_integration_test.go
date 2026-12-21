@@ -26,7 +26,7 @@ import (
 
 // El humo de punta a punta corre las costuras de la ola de solicitudes juntas por
 // primera vez: bff → adaptadores en proceso → operacion (módulo solicitudes) →
-// outbox → bus en memoria → mensajeria, sobre Postgres real, con los pools por
+// outbox → bus en memoria, sobre Postgres real, con los pools por
 // rol de abrirPools y las migraciones de cmd/migrate. Necesita CORE_TEST_PG_ADMIN_URL
 // (ver internal/pgtest) y el tag devauth (usa los tokens del stub).
 
@@ -53,6 +53,8 @@ func armarHumo(t *testing.T) *humo {
 	t.Helper()
 	base := pgtest.Nueva(t, os.Getenv)
 	migrarBase(t, base)
+	// mensajeria es otro desplegable: el humo no lo levanta, solo cablea el adaptador.
+	t.Setenv(envMensajeriaBaseURL, "http://mensajeria.invalid:8080")
 	for _, r := range rolesDeBD {
 		t.Setenv(r.env, base.URL(r.rol))
 	}
@@ -124,11 +126,11 @@ func (h *humo) llamar(t *testing.T, metodo, ruta, rol string, cuerpo any) (int, 
 	return rec.Code, rec.Body.Bytes()
 }
 
-// TestHumoSolicitudHastaViajeAprobadoYConversacion recorre el camino feliz de la
+// TestHumoSolicitudHastaViajeAprobado recorre el camino feliz de la
 // ola: el cliente crea la solicitud, `cotizacion` cotiza y confirma el pago, el
-// jefe operativo aprueba; el viaje existe con el MISMO id en APROBADO y
-// mensajeria tiene la conversación de la solicitud (DEC-148, ADR 38 y 39).
-func TestHumoSolicitudHastaViajeAprobadoYConversacion(t *testing.T) {
+// jefe operativo aprueba; el viaje existe con el MISMO id en APROBADO (DEC-148,
+// ADR 38 y 39).
+func TestHumoSolicitudHastaViajeAprobado(t *testing.T) {
 	h := armarHumo(t)
 
 	// Con el pool op_solicitudes operacion arranca el relay del outbox de
@@ -252,42 +254,9 @@ func TestHumoSolicitudHastaViajeAprobadoYConversacion(t *testing.T) {
 		t.Fatalf("hay %d eventos viaje.* en solicitudes.outbox; deben ir en viajes.outbox", n)
 	}
 
-	// 6. mensajeria tiene la conversación de la solicitud: llega por el bus
-	// (solicitud.creada → mensajeria-conversacion-solicitud), así que se espera.
-	var conv uuid.UUID
-	esperarHasta(t, 15*time.Second, "la conversación tipo=solicitud de "+sol.Id.String(), func() bool {
-		err := c.QueryRow(ctx, `SELECT id FROM mensajeria.conversacion WHERE viaje_id = $1 AND tipo = 'solicitud'`, sol.Id).Scan(&conv)
-		return err == nil
-	})
-
-	// 7. Y se lee por la superficie pública (bff → adaptador → mensajeria). Esa
-	// ruta del bff es solo del portal del cliente.
-	codigo, cuerpo = h.llamar(t, http.MethodGet, ruta+"/conversacion", "cliente", nil)
-	if codigo != http.StatusOK {
-		t.Fatalf("leer conversación de la solicitud: %d %s", codigo, cuerpo)
-	}
-	// La vista del cliente no expone el id de la conversación: lleva el de la
-	// solicitud (el mismo del viaje) y su estado.
-	var vista struct {
-		ViajeId uuid.UUID `json:"viaje_id"`
-		Estado  string    `json:"estado"`
-	}
-	if err := json.Unmarshal(cuerpo, &vista); err != nil || vista.ViajeId != sol.Id || vista.Estado != "abierta" {
-		t.Fatalf("conversación leída = %s; se esperaba abierta con viaje_id %s (conversación %s)", cuerpo, sol.Id, conv)
-	}
-	// 8. DEC-152 #2: el administrador ya no es rechazado en el chat del viaje (con mensajeria v0.1.11 daba 403). La
-	// conversación tipo=viaje nace del evento viaje.creado; se lee por la bandeja
-	// y por id, por el cableado real (bff → adaptador → mensajeria).
-	var convViaje uuid.UUID
-	esperarHasta(t, 15*time.Second, "la conversación tipo=viaje de "+sol.Id.String(), func() bool {
-		return c.QueryRow(ctx, `SELECT id FROM mensajeria.conversacion WHERE viaje_id = $1 AND tipo = 'viaje'`, sol.Id).Scan(&convViaje) == nil
-	})
-	if codigo, cuerpo = h.llamar(t, http.MethodGet, "/api/v1/conversaciones/"+convViaje.String(), "administrador", nil); codigo != http.StatusOK {
-		t.Fatalf("administrador lee el chat del viaje: %d %s", codigo, cuerpo)
-	}
-	if codigo, cuerpo = h.llamar(t, http.MethodGet, "/api/v1/bandeja/trabajo", "administrador", nil); codigo != http.StatusOK {
-		t.Fatalf("administrador lista la bandeja de trabajo: %d %s", codigo, cuerpo)
-	}
+	// La conversación de la solicitud y del viaje (antes pasos 6 a 8) ya no
+	// nace en este proceso: mensajeria es otro desplegable (E0-T14). Esa costura
+	// se prueba con el arnés de dos procesos de .scratch/e2e-convivencia-core-mensajeria.
 }
 
 func esperarHasta(t *testing.T, plazo time.Duration, que string, ok func() bool) {

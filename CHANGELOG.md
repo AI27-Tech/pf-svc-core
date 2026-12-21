@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## 2026-12-21 16:55 — Sube `pf-pkg-platform-go` a `v0.1.18`: un corte de Redis ya no tumba `/ready`
+
+**Resumen:** el `Ready` de la difusión Redis ya no hace `Ping` (PR #73 de plataforma), así que un corte de Redis con la réplica ya arrancada deja de devolver 503 en `/ready`. Como core compone bff, operacion y mensajeria, el efecto solo llega a producción con este bump. Sin cambios de código.
+
+**Cambios:**
+- `go.mod`, `go.sum`: plataforma `v0.1.15` a `v0.1.18`. `go mod tidy` no arrastró otros módulos.
+- Sin renombres de constantes de enum al compilar (`go build ./...` limpio justo tras `go get`).
+
+**Comportamiento:** con Redis pausado ~20 s, `/ready` sigue en 200 y el log trae `WARN difusión Redis: se perdió la conexión` y luego `INFO difusión Redis: conexión restablecida`. Con Redis caído antes de arrancar, core sigue fallando al arrancar (`abrir el bus: conectar a Redis para la difusión`).
+
+**Archivos modificados:**
+- `go.mod`
+- `go.sum`
+- `CHANGELOG.md`
+
 ## 2026-12-17 17:55 — Bus por `BUS_DRIVER`: core corre sobre SNS/SQS y Redis, además de NATS (E0-T13)
 
 **Resumen:** core elige el transporte del bus al arrancar con `BUS_DRIVER` (`nats`, el default y el comportamiento de antes; `aws`; `memory`). Con `aws`, los eventos de dominio van por SNS FIFO y SQS FIFO y la difusión de `sesion.revocada` a las réplicas, por Redis (ADR 37 §5). Sube `pf-pkg-platform-go` de `v0.1.13` a `v0.1.15`.

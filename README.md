@@ -1,12 +1,14 @@
 # pf-svc-core
 
-Raíz de composición del deployable **`core`** de AI27 (ADR 17, ADR 29, DEC-050 §2).
+Raíz de composición del deployable **`core`** de Argos (AI27) (ADR 17, ADR 29, DEC-050 §2).
 
-`core` compone en un solo proceso los módulos de backend que viven juntos en V1
-—`bff`, `identidad`, `operacion`, `catalogos`, `reportes`— cableándolos con un
-pool por rol, los adaptadores en proceso de sus aristas co-ubicadas, un solo
-servidor HTTP y los workers que cada módulo declara. Es el **único** repo
-autorizado a importar otros `pf-svc-*` (00-indice regla 1).
+`core` compone en un solo proceso los módulos de backend que viven juntos
+—`bff`, `identidad`, `operacion`, `catalogos`, `reportes` y `mensajeria`—
+cableándolos con un pool por rol, los adaptadores en proceso de sus aristas
+co-ubicadas, un solo servidor HTTP y los workers que cada módulo declara. Es el
+**único** repo autorizado a importar otros `pf-svc-*` (00-indice regla 1).
+`mensajeria` también tiene su propio `cmd/mensajeria` en `pf-svc-mensajeria`;
+aquí se co-ubica para resolver la arista `bff → mensajeria` en proceso.
 
 No contiene lógica de negocio: solo configuración, pools, adaptadores, arranque
 de servidor y de workers. Si aparece lógica de dominio aquí, pertenece a
@@ -14,43 +16,51 @@ de servidor y de workers. Si aparece lógica de dominio aquí, pertenece a
 
 ## Módulos cableados hoy
 
-| Módulo | Estado | Nota |
-|---|---|---|
-| identidad | ✅ cableado (`v0.1.1`) | hoja del grafo; un pool `svc_identidad`; destino de las aristas de revocación y de sesión; relay de outbox en `Workers()` |
-| catalogos | ✅ cableado (`v0.1.1`) | hoja del grafo; un pool `svc_catalogos`; arista restringida `catalogos → identidad` (revocación) en proceso |
-| operacion | ✅ cableado (`v0.1.3`) | cinco pools (`op_viajes/asignacion/bitacora/auditoria/roster`, ADR 33); aristas `operacion → catalogos` y la restringida `operacion → identidad` en proceso |
-| reportes | ✅ cableado (`v0.1.1`) | un pool `svc_reportes` (ADR 18); aristas `reportes → catalogos` y la restringida `reportes → identidad` en proceso |
-| bff | ✅ cableado (`v0.1.0`) | sin pool (no es dueño de datos); aristas `bff → operacion` y `bff → identidad` en proceso (fase a) |
+Las versiones exactas son las de `go.mod`; cada subida de pin deja entrada en
+`CHANGELOG.md`.
 
-`core` compone los **cinco** módulos de V1: el composition root está completo
-(arch-test exige exactamente `[bff, identidad, operacion, catalogos, reportes]`).
+| Módulo | Pools | Nota |
+|---|---|---|
+| identidad | `svc_identidad` | hoja del grafo; destino de las aristas de revocación y de sesión; relay de outbox (publica `sesion.revocada` y `alcance.cambiado`); **sus rutas no se montan** (DEC-137) |
+| catalogos | `svc_catalogos` | hoja del grafo; arista restringida `catalogos → identidad` (revocación) en proceso; relay de outbox (`catalogo.actualizado`) |
+| operacion | `op_viajes`, `op_asignacion`, `op_bitacora`, `op_auditoria`, `op_roster`, `op_solicitudes` (ADR 33, 38 y 39) | aristas `operacion → catalogos` y la restringida `operacion → identidad` en proceso; consumidores durables de `catalogo.actualizado` y `alcance.cambiado` |
+| reportes | `svc_reportes` (ADR 18) | aristas `reportes → catalogos` y la restringida `reportes → identidad` en proceso; consumidor de proyecciones `viaje.*` |
+| mensajeria | `svc_mensajeria` (un solo pool para Chat y Despacho: es el mismo rol) | relay de outbox y consumidores; `MENSAJERIA_DISPONIBLE_MINUTOS` fija la ventana de disponibilidad (DEC-128, por omisión 30) |
+| bff | ninguno (no es dueño de datos) | **única puerta pública**: solo sus rutas se montan en el servidor (DEC-137); aristas en proceso a `operacion`, `identidad`, `catalogos`, `reportes` y `mensajeria`, y HTTP opcional a `tracking` |
+
+arch-test exige que `core` componga exactamente
+`[bff, identidad, operacion, catalogos, reportes, mensajeria]`.
 Las aristas síncronas co-ubicadas se resuelven con adaptadores **en proceso** de
 `internal/adapters/`, cada uno respetando el presupuesto de tiempo que su
-consumidor exporta (`operacion.PresupuestoAptitud`, `reportes.PresupuestoCatalogos`,
-`operacion/catalogos/reportes.PresupuestoRevocacion`, `bff.PresupuestoOperacion`,
-`bff.PresupuestoIdentidad`), la misma taxonomía de error y la cancelación que su
+consumidor exporta, la misma taxonomía de error y la cancelación que su
 adaptador HTTP (I3). Los adaptadores HTTP de esos puertos **no** se cablean aquí
 porque los destinos están co-ubicados.
 
-Adaptadores en proceso cableados:
+Adaptadores en proceso cableados (`internal/adapters/`):
 
 | Arista | Adaptador | Puerto del consumidor |
 |---|---|---|
-| `operacion → catalogos` | `AptitudRecursosEnProceso` | `operacion.AptitudRecursos` |
+| `operacion → catalogos` | `AptitudRecursosEnProceso` | `operacion.AptitudRecursos` y `operacion.Atomos` |
 | `reportes → catalogos` | `ReportesCatalogosEnProceso` | `reportes.CatalogosPort` |
 | `operacion/catalogos/reportes → identidad` (restringida, DEC-051) | `RevocacionEnProceso` | `operacion.Revocacion`, `catalogos.RevocacionPort`, `reportes.RevocacionPort` |
 | `bff → operacion` | `BFFOperacionEnProceso` | `bff.OperacionPort` |
 | `bff → identidad` | `BFFIdentidadEnProceso` | `bff.IdentidadPort` |
+| `bff → catalogos` | `BFFCatalogosEnProceso` | `bff.CatalogosPort` |
+| `bff → reportes` | `BFFReportesEnProceso` | `bff.ReportesPort` |
+| `bff → mensajeria` | `BFFMensajeriaEnProceso` | `bff.MensajeriaPort` (emergencias y conversaciones) |
+| `login de identidad` | `TokensIdentidad` | `identidad.TokenParser` (solo build de producción) |
 | `operacion/reportes/mensajeria → identidad` (`listarAlcances`, DEC-149 #20) | sin adaptador: `identidad.Consultas().Alcances()` (el presupuesto lo aplica la reconstrucción del consumidor) | `operacion.Alcances`, `reportes.AlcancesPort`, `mensajeria.Alcances` |
 
-**Scaffold / brechas conocidas:** los servicios de dominio de los módulos son
-scaffold, así que las llamadas síncronas devuelven "no implementado" en runtime;
-el cableado es correcto en forma y paridad (I3), pero esto **no es evidencia de
-G2** (DEC-049). La proyección de tombstones de `bff` (`bff.Deps.Revocacion`) va
-`nil`: su worker de `sesion.revocada` necesita el bus, en espera de ADR 32; el
-middleware verifica firma pero aún no consulta tombstones, así que la revocación
-no es efectiva end-to-end. `bff` solo cablea sus aristas de fase (a) (operacion,
-identidad); catalogos y reportes son fase (b) y no están en su `Deps` todavía.
+**Bus y revocación.** `core` abre el bus por `BUS_DRIVER` (ver abajo) y reparte
+sus puertos: el `Publisher` y el `Subscriber` durables a los módulos que publican y
+consumen, y el `Broadcaster` a `bff`, que construye su proyección de tombstones,
+su consumidor de `sesion.revocada`, la frescura y el fallback a `identidad`. En la
+raíz corren además el reemisor (`sesion.revocada` durable a difusión) y el latido.
+`internal/busregistry` traduce el registro contractual de tipos de evento al
+`bus.Registry` de la plataforma.
+
+**Límite de las pruebas:** las que corren con `devauth` **no son evidencia de G2**
+(DEC-049): ni revocación ≤30 s ni aislamiento real de tenant.
 
 Este repo se completa de forma **incremental**: cada vez que un módulo cambia su
 superficie se actualiza `go.mod`, el cableado en `construirModulos`, su adaptador
@@ -73,6 +83,10 @@ falten, no solo la primera):
 | `DB_OP_SOLICITUDES_URL` | `op_solicitudes` (módulo `solicitudes` de operacion; como las demás es obligatoria: sin ella `core` termina al arrancar, nombrando las variables que faltan) |
 | `DB_SVC_REPORTES_URL` | `svc_reportes` |
 | `DB_SVC_IDENTIDAD_URL` | `svc_identidad` |
+| `DB_SVC_MENSAJERIA_URL` | `svc_mensajeria` |
+
+Las bases se crean y migran antes, con `cmd/migrate` (ver «Bootstrap de base de
+datos»). `core` no aplica migraciones al arrancar.
 
 El proveedor de identidad es **Keycloak** en los dos builds (DEC-095): desde
 `identidad` v0.1.3 el módulo no arranca sin IdP, y su doble en memoria no se
@@ -104,6 +118,18 @@ contra el JWKS, expiración, `aud` e `iss`, y exige las tres variables:
 | `JWT_AUDIENCE` | `ai27-internal` (mapper de audiencia del realm) |
 | `JWT_ISSUER` | `<realm>`, p. ej. `https://auth.<dominio>/realms/ai27` |
 
+Bus de eventos (ADR 29 y 37). `BUS_DRIVER` elige el transporte; `core` falla al
+arrancar si el transporte no responde:
+
+| `BUS_DRIVER` | Variables que exige |
+|---|---|
+| `nats` (por omisión) | `NATS_URL` |
+| `aws` | `BUS_AWS_TEMA_AMPLIA`, `BUS_AWS_TEMA_RESTRINGIDA`, `BUS_AWS_COLAS`, `REDIS_URL` (difusión); credenciales y región por la cadena estándar de AWS |
+| `memory` | ninguna (solo desarrollo y pruebas: no cruza procesos) |
+
+Detalle de cada variable en el README de `pf-pkg-platform-go` («Elegir el bus al
+arrancar»).
+
 Variable opcional de tracking (DEC-159 corte C):
 
 | Variable | Valor |
@@ -113,10 +139,11 @@ Variable opcional de tracking (DEC-159 corte C):
 ```bash
 SERVICE_NAME=core HTTP_ADDR=:8080 \
   JWKS_URL=... JWT_AUDIENCE=ai27-internal JWT_ISSUER=... \
+  BUS_DRIVER=nats NATS_URL=nats://localhost:4222 \
   IDENTIDAD_IDP=keycloak IDENTIDAD_KEYCLOAK_...=... \
   DB_SVC_CATALOGOS_URL=... DB_OP_VIAJES_URL=... DB_OP_ASIGNACION_URL=... \
   DB_OP_BITACORA_URL=... DB_OP_AUDITORIA_URL=... DB_OP_ROSTER_URL=... DB_OP_SOLICITUDES_URL=... \
-  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... \
+  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... DB_SVC_MENSAJERIA_URL=... \
   go run ./cmd/core
 ```
 
@@ -130,14 +157,29 @@ refresco de `identidad` responden 501: el stub no lee tokens del IdP y se trabaj
 con sus tokens de desarrollo:
 
 ```bash
-SERVICE_NAME=core HTTP_ADDR=:8080 IDENTIDAD_IDP=keycloak IDENTIDAD_KEYCLOAK_...=... \
+SERVICE_NAME=core HTTP_ADDR=:8080 NATS_URL=nats://localhost:4222 \
+  IDENTIDAD_IDP=keycloak IDENTIDAD_KEYCLOAK_...=... \
   DB_SVC_CATALOGOS_URL=... DB_OP_VIAJES_URL=... DB_OP_ASIGNACION_URL=... \
   DB_OP_BITACORA_URL=... DB_OP_AUDITORIA_URL=... DB_OP_ROSTER_URL=... DB_OP_SOLICITUDES_URL=... \
-  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... \
+  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... DB_SVC_MENSAJERIA_URL=... \
   go run -tags devauth ./cmd/core
 
 curl localhost:8080/health   # {"status":"ok"}
 curl localhost:8080/ready    # {"status":"ok"} | 503
+```
+
+## Bootstrap de base de datos (`cmd/migrate`)
+
+`cmd/migrate` corre **una vez por despliegue**, antes de `cmd/core`, con una
+credencial administrativa (`DB_ADMIN_URL`, con permiso de `CREATE SCHEMA` y
+`CREATE ROLE`; DEC-096). Aplica las migraciones embebidas de `catalogos`,
+`identidad`, `mensajeria`, `operacion` y `reportes` con el aplicador `migrate` de
+`pf-pkg-platform-go` (una transacción por módulo y dos fases entre esquemas, ADR 33)
+y fija el `search_path` de los roles que usan outbox o inbox sin calificar el
+esquema. Esa credencial nunca entra al proceso de `core`.
+
+```bash
+DB_ADMIN_URL=postgres://... go run ./cmd/migrate
 ```
 
 Trabajo local multi-repo: un `go.work` **no versionado** en `repos/` une los
@@ -176,24 +218,27 @@ resuelve en servidor (DEC-053).
 `pf-core-m` (main) / `pf-core-d` (desarrollo) / `pf-core-q` (QA), según
 `docs/arquitectura/repo-convention.md`. Se trabaja en `pf-core-d`.
 
-## Pendientes y lo que espera a ADR 32
+## CI
 
-- **Composición real:** catalogos (`v0.1.0`), operacion (`v0.1.1`) y reportes
-  (`v0.1.0`) ya están cableados con sus pools y las aristas en proceso a
-  catalogos. Sus `Routes` y `Workers` siguen en scaffold (sin rutas de negocio ni
-  workers), así que todavía no hay outbox que relevar ni consumidores que
-  arrancar; se cablean cuando los módulos los implementen. Faltan por llegar
-  `identidad` y `bff` (DEC-049).
-- **Adaptador real del broker V1** (para la outbox y los consumidores de
-  `sesion.revocada`) e **IdP on-premise**: en espera de que ADR 32 elija
-  componente (DEC-062). En desarrollo, `core` usará `bus/memory` de
-  `pf-pkg-platform-go`; no se elige producto aquí.
-- **Manifiestos de despliegue** para el orquestador on-premise (ADR 32): fuera
-  de alcance de este repo hasta ADR 32. No hay task definitions ni manifiestos
-  de AWS.
-- **`sesion.revocada`:** cada módulo protegido tendrá su propia suscripción
-  durable, proyección y readiness (DEC-057/058); se cablea cuando los módulos
-  existan y el evento esté en la versión fijada de `pf-pkg-contracts`.
+`.github/workflows/ci.yml` (ramas `pf-core-m/-d/-q`) corre cuatro jobs:
+
+- **build-test:** Postgres 17 y NATS JetStream; `go build` y `go vet` de producción,
+  `go test -p 1`, build y tests con `-tags devauth` (falla si alguna prueba se
+  salta o si faltan las pruebas obligatorias), tests con `-tags nats`, y la
+  compuerta anti-stub (el binario de producción no contiene `internal/devauth`).
+- **arch-test:** `go run .../pf-pkg-platform-go/tools/arch-test@v0.1.12 .`
+  (versión fijada en el workflow, puede diferir de la de `go.mod`).
+- **docker:** construye la imagen con la plantilla de `pf-pkg-platform-go` y
+  `CMD_PATH=./cmd/core`, nunca con `-tags devauth`.
+
+Los PR de promoción `-d → -q → -m` los gobierna el flujo de promoción del repo
+(`promotion-pr-dq.yml`, `promotion-pr-qm.yml`).
+
+## Pendientes
+
+- **Manifiestos de despliegue:** fuera del alcance de este repo (el despliegue en
+  AWS lo define ADR 37). No hay task definitions ni manifiestos aquí.
+- **Brechas en `docs/DEUDA-TECNICA.md`** del workspace de producto.
 
 ## Pruebas de integración contra Postgres
 

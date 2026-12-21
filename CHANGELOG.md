@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-21 [docs] — README al día con el estado de `-d`
+
+**Resumen:** El README describía cinco módulos, esperaba a ADR 32 y omitía `mensajeria`, `BUS_DRIVER`, `cmd/migrate` y `DB_SVC_MENSAJERIA_URL`.
+
+**Cambios:**
+- Pasa a seis módulos (agrega `mensajeria`), con sus pools, y completa la tabla de adaptadores en proceso.
+- Documenta `BUS_DRIVER` y sus variables, `DB_SVC_MENSAJERIA_URL`, `cmd/migrate` (`DB_ADMIN_URL`) y el CI real.
+- Quita las versiones de módulos que envejecen, las esperas de ADR 32 y las brechas ya resueltas (revocación y bus).
+
+**Archivos modificados:**
+- `README.md`
+- `CHANGELOG.md`
+
 ## 2026-12-21 16:55 — Sube `pf-pkg-platform-go` a `v0.1.18`: un corte de Redis ya no tumba `/ready`
 
 **Resumen:** el `Ready` de la difusión Redis ya no hace `Ping` (PR #73 de plataforma), así que un corte de Redis con la réplica ya arrancada deja de devolver 503 en `/ready`. Como core compone bff, operacion y mensajeria, el efecto solo llega a producción con este bump. Sin cambios de código.

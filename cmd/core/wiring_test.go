@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/AI27-Tech/pf-pkg-platform-go/auth"
 	"github.com/AI27-Tech/pf-pkg-platform-go/bus"
 	busmem "github.com/AI27-Tech/pf-pkg-platform-go/bus/memory"
@@ -186,7 +188,7 @@ func TestMensajeriaDesdeEnv(t *testing.T) {
 	if err != nil || p == nil {
 		t.Fatalf("con URL: se esperaba adaptador, llegó (%v, %v)", p, err)
 	}
-	for _, u := range []string{"", "http://user:pass@host:abc/x", "http://us er:pass@h", "mensajeria:8080", "ftp://mensajeria", "http://", "/solo/ruta"} {
+	for _, u := range []string{"", "http://usr-x:s3cr3t@host:abc/x", "http://usr-x:s3cr3t@mensajeria:8080", "http://usr-x@mensajeria:8080", "http://us er:s3cr3t@h", "mensajeria:8080", "ftp://mensajeria", "http://", "/solo/ruta"} {
 		p, err := mensajeriaDesdeEnv(u)
 		if err == nil || p != nil {
 			t.Fatalf("%q: se esperaba error, llegó (%v, %v)", u, p, err)
@@ -194,11 +196,41 @@ func TestMensajeriaDesdeEnv(t *testing.T) {
 		if !strings.Contains(err.Error(), envMensajeriaBaseURL) {
 			t.Errorf("%q: el error no nombra la variable: %v", u, err)
 		}
-		for _, filtrado := range []string{"user", "pass"} {
-			if strings.Contains(err.Error(), filtrado) {
-				t.Errorf("%q: el error filtra %q: %v", u, filtrado, err)
+		// Ningún error repite el usuario ni la contraseña del valor.
+		for _, secreto := range []string{"usr-x", "s3cr3t"} {
+			if strings.Contains(u, secreto) && strings.Contains(err.Error(), secreto) {
+				t.Errorf("%q: el error filtra %q: %v", u, secreto, err)
 			}
 		}
+	}
+}
+
+// TestMensajeriaHTTPPropagaBearer conserva en CI la costura core → mensajeria que
+// el humo ya no cubre (E0-T14): el adaptador que arma core llama a un servidor
+// que simula mensajeria, con el Bearer del usuario y la ruta del contrato. No
+// prueba a mensajeria real (otro desplegable): eso queda en el arnés manual.
+func TestMensajeriaHTTPPropagaBearer(t *testing.T) {
+	var ruta, authz string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ruta, authz = r.URL.Path, r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	p, err := mensajeriaDesdeEnv(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	if _, err := p.ObtenerConversacion(context.Background(), "Bearer tok-usuario", id); err != nil {
+		t.Fatalf("ObtenerConversacion: %v", err)
+	}
+	if want := "/api/v1/conversaciones/" + id.String(); ruta != want {
+		t.Errorf("ruta = %q, se esperaba %q", ruta, want)
+	}
+	if authz != "Bearer tok-usuario" {
+		t.Errorf("Authorization = %q, se esperaba el Bearer del usuario", authz)
 	}
 }
 

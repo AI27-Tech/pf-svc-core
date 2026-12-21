@@ -473,7 +473,7 @@ func construirModulos(p pools, busPublisher bus.Publisher, subscriber bus.Subscr
 }
 
 // errMensajeriaURL es fijo a propósito: solo nombra la variable, nunca el valor.
-var errMensajeriaURL = errors.New("MENSAJERIA_BASE_URL inválida o sin definir: se espera una URL http/https con host")
+var errMensajeriaURL = errors.New("MENSAJERIA_BASE_URL inválida o sin definir: se espera una URL http/https con host y sin credenciales")
 
 // mensajeriaDesdeEnv construye el adaptador HTTP bff → mensajeria (ADR 17: otro
 // desplegable). Es obligatorio: sin URL core no arranca. El adaptador propaga el
@@ -482,7 +482,8 @@ func mensajeriaDesdeEnv(baseURL string) (bff.MensajeriaPort, error) {
 	// El error de url.Parse trae la URL cruda (con user:pass@ si los hay), así que
 	// ningún error de aquí la repite ni se envuelve con %w.
 	u, err := url.Parse(baseURL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	// Con credenciales en la URL, Go las mandaría como Basic auth: se rechazan.
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 		return nil, errMensajeriaURL
 	}
 	a, err := bffhttp.NewMensajeriaHTTP(baseURL, nil)

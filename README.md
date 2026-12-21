@@ -108,7 +108,9 @@ Variable obligatoria de mensajeria (E0-T14):
 
 | Variable | Valor |
 |---|---|
-| `MENSAJERIA_BASE_URL` | **Obligatoria.** URL base del desplegable `mensajeria` (p. ej. `http://mensajeria:8080`). `core` ya no compone `mensajeria` (E0-T14, ADR 17): `bff` la llama por HTTP con `bffhttp.NewMensajeriaHTTP`, propaga el Bearer del usuario y aplica `bff.PresupuestoMensajeria` (2 s). Sin ella, o con un valor que no sea URL http/https con host, `core` termina al arrancar con un error que nombra la variable |
+| `MENSAJERIA_BASE_URL` | **Obligatoria.** URL base del desplegable `mensajeria` (p. ej. `http://mensajeria:8080`). `core` ya no compone `mensajeria` (E0-T14, ADR 17): `bff` la llama por HTTP con `bffhttp.NewMensajeriaHTTP`, propaga el Bearer del usuario y aplica `bff.PresupuestoMensajeria` (2 s). Sin ella, o con un valor que no sea URL http/https con host y sin credenciales (`user:pass@`), `core` termina al arrancar con un error que nombra la variable |
+
+**Orden de despliegue:** `core` primero y `mensajeria` después. Los mensajes esperan en SQS y en `mensajeria.outbox` mientras `mensajeria` no está arriba (el `bff` responde 503 `degradado` en conversación); nada se pierde. Con `mensajeria` primero hay dos relays del outbox y las cinco colas `mensajeria-*` se leen por competencia, también durante el rolling update de `core` mientras queden tareas viejas. `mensajeria` valida el JWT por sí misma: `JWT_AUDIENCE` y `JWT_ISSUER` deben ser compatibles en ambos procesos. Con `-tags devauth` los tokens stub no sirven contra una `mensajeria` real.
 
 Variable opcional de tracking (DEC-159 corte C):
 
@@ -205,7 +207,7 @@ resuelve en servidor (DEC-053).
 
 `cmd/migrate` (dos corridas sobre una base vacía, grants y `search_path` de
 `op_solicitudes`) y el humo de `cmd/core` (solicitud → cotización → pago →
-aprobación → viaje y conversación; solo con `-tags devauth`) corren contra un
+aprobación → viaje; solo con `-tags devauth`; la conversación ya no nace en este proceso) corren contra un
 Postgres real. Sin `CORE_TEST_PG_ADMIN_URL` se saltan; el CI del repo las corre
 con un servicio Postgres y falla si no responde.
 

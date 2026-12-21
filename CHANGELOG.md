@@ -7,12 +7,16 @@
 **Cambios:**
 - `cmd/core/main.go`: se quita `mensajeria.New`, el pool `svc_mensajeria` (`DB_SVC_MENSAJERIA_URL`), `MENSAJERIA_DISPONIBLE_MINUTOS` y el módulo de la lista de módulos. `mensajeriaDesdeEnv` lee `MENSAJERIA_BASE_URL` (obligatoria; error fijo que nombra la variable y no filtra el valor) y construye el adaptador HTTP del `bff` (presupuesto `bff.PresupuestoMensajeria`).
 - `internal/adapters`: se borran `bff_mensajeria.go` y su prueba (adaptador en proceso, sin uso). `bff_emergencias_por_id.go` pasa a `bff_detalle_reaccion.go` y conserva solo las lecturas de operacion y catalogos.
-- `cmd/core/wiring_test.go`: `mensajeria-alcance` sale de los workers esperados; la prueba de consumidores de `mensajeria` se cambia por `TestCoreNoAbreWorkersDeMensajeria`; nueva `TestMensajeriaDesdeEnv`.
-- `cmd/core/humo_integration_test.go`: el humo ya no verifica la conversación (pasos 6 a 8); eso lo cubre el arnés de dos procesos.
+- `cmd/core/wiring_test.go`: `mensajeria-alcance` sale de los workers esperados; la prueba de consumidores de `mensajeria` se cambia por `TestCoreNoAbreWorkersDeMensajeria`; nueva `TestMensajeriaDesdeEnv` (incluye URLs con credenciales y comprueba que el error no las repite).
+- `cmd/core/humo_integration_test.go`: el humo ya no verifica la conversación (pasos 6 a 8); esa cobertura pasa al arnés manual de dos procesos. En CI queda `TestMensajeriaHTTPPropagaBearer`: el adaptador de `core` llama a un `httptest` que simula `mensajeria`, con la ruta del contrato y el Bearer del usuario.
 - `README.md`: `MENSAJERIA_BASE_URL` y arista `mensajeria → identidad` fuera de la tabla en proceso.
 - `cmd/migrate` no cambia: sigue aplicando las migraciones de `mensajeria` (bootstrap de base). `go.mod` sigue requiriendo `pf-svc-mensajeria` solo por `migrations`.
 
-**Despliegue:** `core` y `mensajeria` deben cambiar a la vez. `core` nuevo exige `MENSAJERIA_BASE_URL`; `core` deja de leer las colas `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`, que pasan a `cmd/mensajeria`.
+**Despliegue:** orden seguro, `core` primero y `mensajeria` después. Con `core` nuevo y `mensajeria` aún sin desplegar, el `bff` responde 503 `degradado` en conversación y emergencias, y los mensajes esperan en SQS y en `mensajeria.outbox` sin perderse. Con `mensajeria` primero y `core` viejo vivo hay dos relays del outbox y las cinco colas se leen por competencia; lo mismo pasa durante el rolling update de `core` mientras queden tareas viejas, así que debe terminar (sin tareas viejas) antes de levantar `mensajeria`. `core` nuevo exige `MENSAJERIA_BASE_URL` (sin ella no arranca y ECS conserva las tareas viejas) y deja de leer las colas `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`, que pasan a `cmd/mensajeria`.
+
+**Cambia el comportamiento:** con `mensajeria` caída, el `bff` de `core` responde 503 `degradado` en conversación, bandeja y emergencias, y `core` sigue vivo. `MENSAJERIA_BASE_URL` es obligatoria; `DB_SVC_MENSAJERIA_URL` y `MENSAJERIA_DISPONIBLE_MINUTOS` ya no se leen. `mensajeriaDesdeEnv` rechaza URLs con credenciales (`user:pass@`). `mensajeria` valida el JWT por sí misma: necesita `JWT_AUDIENCE` y `JWT_ISSUER` compatibles con los tokens que acepta `core`. Con `-tags devauth` los tokens stub no sirven contra una `mensajeria` real.
+
+**Pendiente del `bff` (bloquea la fusión):** las rutas `/viajes/{id}/conversacion*` del portal cliente y el mapeo de 502/503/504 a `degradado` se arreglan en `pf-svc-bff`; este PR no sube el pin hasta que haya tag.
 
 **Archivos modificados:**
 - `cmd/core/main.go`

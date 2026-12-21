@@ -256,7 +256,7 @@ func TestHumoSolicitudHastaViajeAprobado(t *testing.T) {
 
 	// La conversación de la solicitud y del viaje (antes pasos 6 a 8) ya no
 	// nace en este proceso: mensajeria es otro desplegable (E0-T14). Esa costura
-	// se prueba con el arnés de dos procesos de .scratch/e2e-convivencia-core-mensajeria.
+	// pasa al arnés manual de dos procesos (.scratch/, fuera de CI). En CI, TestMensajeriaHTTPPropagaBearer cubre la llamada core → mensajeria.
 }
 
 func esperarHasta(t *testing.T, plazo time.Duration, que string, ok func() bool) {

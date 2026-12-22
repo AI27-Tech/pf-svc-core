@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-22 17:30 — Sube `pf-svc-bff` a `v0.1.38`: el cliente deja de recibir la posición de la escolta (DEC-172 #5)
+
+**Para quién:** quien despliega `core`. **Urgente.**
+
+**Resumen:** `pf-svc-bff` `v0.1.38` (PR #151 del bff) deja de llamar a `procesamiento` para la audiencia Cliente y de llenar `posiciones` en `seguirViaje` y `transicionarViajeCliente`. Antes, `core` en `-m` (con `bff v0.1.37`) mandaba al portal del cliente la posición de la escolta (`lat`, `lon`, rumbo, velocidad, frescura, movimiento), lo que DEC-172 prohíbe.
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.37` a `v0.1.38`. Sin cascada: ningún otro módulo AI27 cambia. Sin cambios de código.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
 ## 2026-12-22 16:00 — Sube `pf-pkg-platform-go` a `v0.1.19`: HTTPS opcional con `HTTPS_ENABLED=true` (DEC-186)
 
 **Resumen:** plataforma `v0.1.19` (tag sobre `38a1626` de `pf-platform-m`) hace que `server` sirva HTTPS cuando `HTTPS_ENABLED=true`, con certificado autofirmado en memoria y TLS 1.2 como mínimo. Sin la variable todo sigue en HTTP, así que este bump no cambia nada hasta que infraestructura la active. Sin cambios de código.

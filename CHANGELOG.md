@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## 2026-12-22 14:05 — Sube `pf-svc-bff` a `v0.1.37` y el cliente de contratos a `tracer.58`: ruta de flota en vivo
+
+**Resumen:** `core` consume `pf-svc-bff v0.1.37` (tag sobre `04800aa` de `pf-bff-m`) y `api-client-go v0.1.0-tracer.58` (freeze). Las dos subidas van juntas porque el bff nuevo se compila contra el cliente nuevo.
+
+**Cambia el comportamiento:**
+- Ruta nueva `GET /api/v1/flota/estado-vivo` (bff PR #146), servida por el bff de `core`. El rol sin facultad recibe 403.
+- `DeTransporte` del bff cambia globalmente: sus errores ya no conservan la causa de `net/http`, así que los logs del bff dejan de traer la causa de transporte (por ejemplo, conexión rechazada).
+- El tracking de destino puede no traer aún la ruta de flota de `procesamiento`. En ese caso la flota responde `degradado` (503). `procesamiento` solo se promueve con la confirmación de Daniel (DT-45).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` `v0.1.36` a `v0.1.37`; `api-client-go` `tracer.56` a `tracer.58`. `go mod tidy` no movió ningún otro módulo de AI27 y `go build ./...` quedó limpio justo después (sin renombres de constantes de enum, `git-workflow.md` §8).
+- `ProcesamientoPort` del bff ganó `ListarEstadoVivoFlota`. En `cmd/core/main.go`, `procesamientoDesdeEnv` usa `bffhttp.NewProcesamientoHTTP`, que ya lo implementa; no hay otro implementador ni doble en las pruebas de `core`. Sin cambios de código.
+
+**Archivos modificados:**
+- `go.mod`
+- `go.sum`
+- `CHANGELOG.md`
 ## 2026-12-21 18:05 — `core` sin `mensajeria`: `bff → mensajeria` por HTTP (E0-T14 paso 2)
 
 **Resumen:** `core` deja de componer `mensajeria` en proceso (ADR 17, DEC-182). `mensajeria` corre solo como su desplegable (`cmd/mensajeria`) y el `bff` de `core` la llama con `bffhttp.NewMensajeriaHTTP`, que propaga el Bearer del usuario. Queda un solo relay de outbox de `mensajeria` y `core` ya no abre sus consumidores. Sube `pf-svc-bff` de `v0.1.35` a `v0.1.36`: el adaptador HTTP resuelve viaje → conversación para el portal cliente y manda 502/503/504 de `mensajeria` a `degradado` (bff PR #141).

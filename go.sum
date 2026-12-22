@@ -1,11 +1,11 @@
 dario.cat/mergo v1.0.2 h1:85+piFYR1tMbRrLcDwR18y4UKJ3aH1Tbzi24VRW1TK8=
 dario.cat/mergo v1.0.2/go.mod h1:E/hbnu0NxMFBjpMIE34DRGLWqDy0g5FuKDhCb31ngxA=
-github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.56 h1:7KtzfOWylBBE3r4f30gk4Gv9xPIBn7wiLGPYMnMLWUE=
-github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.56/go.mod h1:JlGX2WLFfC1+gxIhO+I47U002vqxhrjgCKXZZ4+wmY8=
+github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.58 h1:zfwl5xWsR/JHpDBED8ZSXDWUja8l9CU2uzHKTLhfVxk=
+github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.58/go.mod h1:JlGX2WLFfC1+gxIhO+I47U002vqxhrjgCKXZZ4+wmY8=
 github.com/AI27-Tech/pf-pkg-platform-go v0.1.18 h1:LfYfzdi3d5h9EX/+gFqNPWLvZcoWlU/PPqswPRHF1Bg=
 github.com/AI27-Tech/pf-pkg-platform-go v0.1.18/go.mod h1:s1o+ewWxLir0pwj6XmDYRQu709dKudYmSvCt3xbiy1U=
-github.com/AI27-Tech/pf-svc-bff v0.1.36 h1:CjnDF6OYKNGm66KgnGyRG/Bgz3jOfKlFNC7crgoMJE4=
-github.com/AI27-Tech/pf-svc-bff v0.1.36/go.mod h1:yjjxaW9yCPQieqwqSeAg6PtjoIHWChDJcTSUIyf+M9M=
+github.com/AI27-Tech/pf-svc-bff v0.1.37 h1:4P349T9ZjDXLpj1IAnjk6QTWkHY7bMLU794kqOA6Tx0=
+github.com/AI27-Tech/pf-svc-bff v0.1.37/go.mod h1:FgsX9KUKphoaQnjhhlEloTTgWKh+5ro6CTtJVPW5Y14=
 github.com/AI27-Tech/pf-svc-catalogos v0.1.12 h1:uDiezHuLoUby72S/qutQ1vPk205wg0bPavavAQPssYE=
 github.com/AI27-Tech/pf-svc-catalogos v0.1.12/go.mod h1:uhGMR59dxT1qhZlpnGiKvsSy5yEhT8LErCVu0m4zsV4=
 github.com/AI27-Tech/pf-svc-identidad v0.1.10 h1:2VkizjurO6sR+qw2CEswjb8WSnacDsT1M18x492nEiE=

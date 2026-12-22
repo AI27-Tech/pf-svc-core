@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## 2026-12-21 18:05 — `core` sin `mensajeria`: `bff → mensajeria` por HTTP (E0-T14 paso 2)
+
+**Resumen:** `core` deja de componer `mensajeria` en proceso (ADR 17, DEC-182). `mensajeria` corre solo como su desplegable (`cmd/mensajeria`) y el `bff` de `core` la llama con `bffhttp.NewMensajeriaHTTP`, que propaga el Bearer del usuario. Queda un solo relay de outbox de `mensajeria` y `core` ya no abre sus consumidores. Sube `pf-svc-bff` de `v0.1.35` a `v0.1.36`: el adaptador HTTP resuelve viaje → conversación para el portal cliente y manda 502/503/504 de `mensajeria` a `degradado` (bff PR #141).
+
+**Cambios:**
+- `cmd/core/main.go`: se quita `mensajeria.New`, el pool `svc_mensajeria` (`DB_SVC_MENSAJERIA_URL`), `MENSAJERIA_DISPONIBLE_MINUTOS` y el módulo de la lista de módulos. `mensajeriaDesdeEnv` lee `MENSAJERIA_BASE_URL` (obligatoria; error fijo que nombra la variable y no filtra el valor) y construye el adaptador HTTP del `bff` (presupuesto `bff.PresupuestoMensajeria`).
+- `internal/adapters`: se borran `bff_mensajeria.go` y su prueba (adaptador en proceso, sin uso). `bff_emergencias_por_id.go` pasa a `bff_detalle_reaccion.go` y conserva solo las lecturas de operacion y catalogos.
+- `cmd/core/wiring_test.go`: `mensajeria-alcance` sale de los workers esperados; la prueba de consumidores de `mensajeria` se cambia por `TestCoreNoAbreWorkersDeMensajeria`; nueva `TestMensajeriaDesdeEnv` (incluye URLs con credenciales y comprueba que el error no las repite).
+- `cmd/core/humo_integration_test.go`: el humo ya no verifica la conversación (pasos 6 a 8); esa cobertura pasa al arnés manual de dos procesos. En CI queda `TestMensajeriaHTTPPropagaBearer`: el adaptador de `core` llama a un `httptest` que simula `mensajeria`, con la ruta del contrato y el Bearer del usuario.
+- `go.mod`, `go.sum`: `pf-svc-bff` `v0.1.35` a `v0.1.36`. `go mod tidy` no movió otro módulo de AI27 y `go build ./...` quedó limpio justo después (sin renombres de constantes de enum).
+- `README.md`: `MENSAJERIA_BASE_URL` y arista `mensajeria → identidad` fuera de la tabla en proceso.
+- `cmd/migrate` no cambia: sigue aplicando las migraciones de `mensajeria` (bootstrap de base). `go.mod` sigue requiriendo `pf-svc-mensajeria` solo por `migrations`.
+
+**Despliegue:** orden seguro, `core` primero y `mensajeria` después. Con `core` nuevo y `mensajeria` aún sin desplegar, el `bff` responde 503 `degradado` en conversación y emergencias, y los mensajes esperan en SQS y en `mensajeria.outbox` sin perderse. Con `mensajeria` primero y `core` viejo vivo hay dos relays del outbox y las cinco colas se leen por competencia; lo mismo pasa durante el rolling update de `core` mientras queden tareas viejas, así que debe terminar (sin tareas viejas) antes de levantar `mensajeria`. `core` nuevo exige `MENSAJERIA_BASE_URL` (sin ella no arranca y ECS conserva las tareas viejas) y deja de leer las colas `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`, que pasan a `cmd/mensajeria`.
+
+**Cambia el comportamiento:** con `mensajeria` caída, el `bff` de `core` responde 503 `degradado` en conversación, bandeja y emergencias, y `core` sigue vivo. `MENSAJERIA_BASE_URL` es obligatoria; `DB_SVC_MENSAJERIA_URL` y `MENSAJERIA_DISPONIBLE_MINUTOS` ya no se leen. `mensajeriaDesdeEnv` rechaza URLs con credenciales (`user:pass@`). `mensajeria` valida el JWT por sí misma: necesita `JWT_AUDIENCE` y `JWT_ISSUER` compatibles con los tokens que acepta `core`. Con `-tags devauth` los tokens stub no sirven contra una `mensajeria` real.
+
+**Prueba real (bff v0.1.36 + `cmd/mensajeria` de `pf-msg-m`):** con la conversación sembrada por `viaje.mensajeria_habilitada`, un Cliente dueño obtiene 200 en `GET /viajes/{id}/conversacion` (el bff resuelve y llama a `/conversaciones/{conversacion_id}` con su Bearer); otro Cliente y un viaje inexistente reciben el mismo 404; con `mensajeria` apagada el Cliente y el interno reciben 503 `degradado` (con un proxy que contesta 502 y con conexión rechazada); un JWT interno obtiene 200 en `GET /conversaciones/{conversacion_id}`. Con el pin `v0.1.35` el mismo paso da 404.
+
+**Archivos modificados:**
+- `go.mod`
+- `go.sum`
+- `cmd/core/main.go`
+- `cmd/core/wiring_test.go`
+- `cmd/core/humo_integration_test.go`
+- `internal/adapters/bff_mensajeria.go` (eliminado)
+- `internal/adapters/bff_mensajeria_test.go` (eliminado)
+- `internal/adapters/bff_detalle_reaccion.go` (antes `bff_emergencias_por_id.go`)
+- `README.md`
+- `CHANGELOG.md`
+
 ## 2026-12-21 16:55 — Sube `pf-pkg-platform-go` a `v0.1.18`: un corte de Redis ya no tumba `/ready`
 
 **Resumen:** el `Ready` de la difusión Redis ya no hace `Ping` (PR #73 de plataforma), así que un corte de Redis con la réplica ya arrancada deja de devolver 503 en `/ready`. Como core compone bff, operacion y mensajeria, el efecto solo llega a producción con este bump. Sin cambios de código.

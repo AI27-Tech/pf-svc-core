@@ -4,8 +4,8 @@ github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.56 h1
 github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.56/go.mod h1:JlGX2WLFfC1+gxIhO+I47U002vqxhrjgCKXZZ4+wmY8=
 github.com/AI27-Tech/pf-pkg-platform-go v0.1.18 h1:LfYfzdi3d5h9EX/+gFqNPWLvZcoWlU/PPqswPRHF1Bg=
 github.com/AI27-Tech/pf-pkg-platform-go v0.1.18/go.mod h1:s1o+ewWxLir0pwj6XmDYRQu709dKudYmSvCt3xbiy1U=
-github.com/AI27-Tech/pf-svc-bff v0.1.35 h1:F+3M8wRPGjRVqq327ow7hXh+2eZ1tpO6fvHjOLhb718=
-github.com/AI27-Tech/pf-svc-bff v0.1.35/go.mod h1:nT74Z/RoX8IXC/yp6P5wXu2qz9GvkDjlMYb8bZRlQBc=
+github.com/AI27-Tech/pf-svc-bff v0.1.36 h1:CjnDF6OYKNGm66KgnGyRG/Bgz3jOfKlFNC7crgoMJE4=
+github.com/AI27-Tech/pf-svc-bff v0.1.36/go.mod h1:yjjxaW9yCPQieqwqSeAg6PtjoIHWChDJcTSUIyf+M9M=
 github.com/AI27-Tech/pf-svc-catalogos v0.1.12 h1:uDiezHuLoUby72S/qutQ1vPk205wg0bPavavAQPssYE=
 github.com/AI27-Tech/pf-svc-catalogos v0.1.12/go.mod h1:uhGMR59dxT1qhZlpnGiKvsSy5yEhT8LErCVu0m4zsV4=
 github.com/AI27-Tech/pf-svc-identidad v0.1.10 h1:2VkizjurO6sR+qw2CEswjb8WSnacDsT1M18x492nEiE=

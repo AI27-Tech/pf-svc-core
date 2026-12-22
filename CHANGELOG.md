@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-22 17:50 — Sube `pf-svc-bff` a `v0.1.39` y contratos a `v0.1.0-tracer.59`: datos del viaje en el seguimiento del cliente
+
+**Para quién:** quien despliega `core` y el portal del cliente.
+
+**Resumen:** `pf-svc-bff` `v0.1.39` (PR #150) llena en `seguirViaje` y `transicionarViajeCliente` el `origen`, los `destinos` (como `DestinoCliente`: `nombre`, `numero_envio`, `fecha_cita`, sin `arribo`) y la `fecha_hora_servicio` del viaje (contrato `tracer.59`, DEC-167 #9, DEC-187). Con esto el detalle del portal puede dejar de leer todo el listado (DT-42). Sigue sin enviarse la posición de la escolta al cliente (DEC-172 #5, desde `v0.1.38`).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.38` a `v0.1.39` y `api-client-go` de `v0.1.0-tracer.58` a `v0.1.0-tracer.59`. Sin cascada de otros módulos AI27. Sin cambios de código.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
 ## 2026-12-22 17:30 — Sube `pf-svc-bff` a `v0.1.38`: el cliente deja de recibir la posición de la escolta (DEC-172 #5)
 
 **Para quién:** quien despliega `core`. **Urgente.**

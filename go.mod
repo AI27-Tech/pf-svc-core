@@ -10,7 +10,7 @@ go 1.27
 require (
 	github.com/AI27-Tech/pf-pkg-contracts/packages/api-client-go v0.1.0-tracer.58
 	github.com/AI27-Tech/pf-pkg-platform-go v0.1.19
-	github.com/AI27-Tech/pf-svc-bff v0.1.37
+	github.com/AI27-Tech/pf-svc-bff v0.1.38
 	github.com/AI27-Tech/pf-svc-catalogos v0.1.12
 	github.com/AI27-Tech/pf-svc-identidad v0.1.10
 	github.com/AI27-Tech/pf-svc-mensajeria v0.1.13

@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-23 13:50 — Sube `pf-svc-bff` a `v0.1.40`, `pf-svc-operacion` a `v0.1.27` y contratos a `v0.1.0-tracer.60`: destino, fecha y tracto en el listado del cliente
+
+**Para quién:** quien despliega `core` y el portal del cliente.
+
+**Resumen:** `pf-svc-operacion` `v0.1.27` (PR #132) devuelve el tracto vigente del viaje (`Viaje.tracto`) en `listarViajes` y `obtenerViaje`: el que capturó el cliente o, si la editó, el de la ficha técnica (DEC-167 #6, DEC-187 #3), y `crearViaje` ya guarda el tracto que manda Operación. `pf-svc-bff` `v0.1.40` (PR #157) lo pasa al listado (`ViajeResumen`, ambas audiencias) junto con los `destinos` (como `DestinoCliente`, sin `arribo`) y la `fecha_hora_servicio`, y agrega el `tracto` al seguimiento del cliente (contrato `tracer.60`, DEC-167 #9). Sigue sin enviarse la posición de la escolta al cliente (DEC-172 #5).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.39` a `v0.1.40`, `pf-svc-operacion` de `v0.1.26` a `v0.1.27` y `api-client-go` de `v0.1.0-tracer.59` a `v0.1.0-tracer.60`. Sin cascada de otros módulos AI27. Sin cambios de código. `operacion` `v0.1.27` trae además la plataforma `v0.1.18` (#128), por debajo de la `v0.1.19` que ya fija `core`.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
 ## 2026-12-22 17:50 — Sube `pf-svc-bff` a `v0.1.39` y contratos a `v0.1.0-tracer.59`: datos del viaje en el seguimiento del cliente
 
 **Para quién:** quien despliega `core` y el portal del cliente.

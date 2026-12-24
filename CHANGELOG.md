@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2026-12-23 14:30 [docs] — README al día con el estado de `-d`
+
+**Resumen:** El README seguía describiendo a `core` con `mensajeria` adentro (`DB_SVC_MENSAJERIA_URL`, `MENSAJERIA_DISPONIBLE_MINUTOS`, adaptador `bff → mensajeria`) y sin `BUS_DRIVER`, `cmd/migrate` ni HTTPS.
+
+**Cambios:**
+- `core` pasa a cinco módulos cableados (`mensajeria` es otro desplegable, E0-T14, DEC-182). Quita `DB_SVC_MENSAJERIA_URL` de las variables que lee `core`, el pool y el adaptador en proceso de `mensajeria`, y documenta `MENSAJERIA_BASE_URL` (obligatoria) y su orden de despliegue.
+- Documenta `BUS_DRIVER` y sus variables, `cmd/migrate` (`DB_ADMIN_URL`) y `HTTPS_ENABLED` con las llamadas entre servicios por el listener interno `:9443` del ALB (DEC-186).
+- Corrige el CI (tres jobs), quita las versiones de módulos que envejecen, las esperas de ADR 32 y las brechas ya resueltas.
+
+**Archivos modificados:**
+- `README.md`
+- `CHANGELOG.md`
+
 ## 2026-12-23 13:50 — Sube `pf-svc-bff` a `v0.1.40`, `pf-svc-operacion` a `v0.1.27` y contratos a `v0.1.0-tracer.60`: destino, fecha y tracto en el listado del cliente
 
 **Para quién:** quien despliega `core` y el portal del cliente.

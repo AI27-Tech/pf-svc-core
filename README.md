@@ -3,12 +3,14 @@
 Raíz de composición del deployable **`core`** de Argos (AI27) (ADR 17, ADR 29, DEC-050 §2).
 
 `core` compone en un solo proceso los módulos de backend que viven juntos
-—`bff`, `identidad`, `operacion`, `catalogos`, `reportes` y `mensajeria`—
+—`bff`, `identidad`, `operacion`, `catalogos` y `reportes`—
 cableándolos con un pool por rol, los adaptadores en proceso de sus aristas
 co-ubicadas, un solo servidor HTTP y los workers que cada módulo declara. Es el
 **único** repo autorizado a importar otros `pf-svc-*` (00-indice regla 1).
-`mensajeria` también tiene su propio `cmd/mensajeria` en `pf-svc-mensajeria`;
-aquí se co-ubica para resolver la arista `bff → mensajeria` en proceso.
+`mensajeria` ya no corre dentro de `core`: es su propio desplegable
+(`pf-svc-mensajeria`), igual que `realtime` y `tracking`, y `bff` la llama por
+HTTP (E0-T14, DEC-182: los desplegables son `core`, `mensajeria`, `realtime` y
+`tracking`).
 
 No contiene lógica de negocio: solo configuración, pools, adaptadores, arranque
 de servidor y de workers. Si aparece lógica de dominio aquí, pertenece a
@@ -25,11 +27,12 @@ Las versiones exactas son las de `go.mod`; cada subida de pin deja entrada en
 | catalogos | `svc_catalogos` | hoja del grafo; arista restringida `catalogos → identidad` (revocación) en proceso; relay de outbox (`catalogo.actualizado`) |
 | operacion | `op_viajes`, `op_asignacion`, `op_bitacora`, `op_auditoria`, `op_roster`, `op_solicitudes` (ADR 33, 38 y 39) | aristas `operacion → catalogos` y la restringida `operacion → identidad` en proceso; consumidores durables de `catalogo.actualizado` y `alcance.cambiado` |
 | reportes | `svc_reportes` (ADR 18) | aristas `reportes → catalogos` y la restringida `reportes → identidad` en proceso; consumidor de proyecciones `viaje.*` |
-| mensajeria | `svc_mensajeria` (un solo pool para Chat y Despacho: es el mismo rol) | relay de outbox y consumidores; `MENSAJERIA_DISPONIBLE_MINUTOS` fija la ventana de disponibilidad (DEC-128, por omisión 30) |
-| bff | ninguno (no es dueño de datos) | **única puerta pública**: solo sus rutas se montan en el servidor (DEC-137); aristas en proceso a `operacion`, `identidad`, `catalogos`, `reportes` y `mensajeria`, y HTTP opcional a `tracking` |
+| bff | ninguno (no es dueño de datos) | **única puerta pública**: solo sus rutas se montan en el servidor (DEC-137); aristas en proceso a `operacion`, `identidad`, `catalogos` y `reportes`; HTTP obligatorio a `mensajeria` y opcional a `tracking` |
 
-arch-test exige que `core` componga exactamente
-`[bff, identidad, operacion, catalogos, reportes, mensajeria]`.
+`core` cablea `[bff, identidad, operacion, catalogos, reportes]`. La regla
+`requires_exactly` de arch-test para `pf-svc-core` (plataforma, `reglas.yaml`) aún
+lista también `mensajeria`. `go.mod` conserva `pf-svc-mensajeria` porque
+`cmd/migrate` aplica sus migraciones.
 Las aristas síncronas co-ubicadas se resuelven con adaptadores **en proceso** de
 `internal/adapters/`, cada uno respetando el presupuesto de tiempo que su
 consumidor exporta, la misma taxonomía de error y la cancelación que su
@@ -47,9 +50,8 @@ Adaptadores en proceso cableados (`internal/adapters/`):
 | `bff → identidad` | `BFFIdentidadEnProceso` | `bff.IdentidadPort` |
 | `bff → catalogos` | `BFFCatalogosEnProceso` | `bff.CatalogosPort` |
 | `bff → reportes` | `BFFReportesEnProceso` | `bff.ReportesPort` |
-| `bff → mensajeria` | `BFFMensajeriaEnProceso` | `bff.MensajeriaPort` (emergencias y conversaciones) |
 | `login de identidad` | `TokensIdentidad` | `identidad.TokenParser` (solo build de producción) |
-| `operacion/reportes/mensajeria → identidad` (`listarAlcances`, DEC-149 #20) | sin adaptador: `identidad.Consultas().Alcances()` (el presupuesto lo aplica la reconstrucción del consumidor) | `operacion.Alcances`, `reportes.AlcancesPort`, `mensajeria.Alcances` |
+| `operacion/reportes → identidad` (`listarAlcances`, DEC-149 #20) | sin adaptador: `identidad.Consultas().Alcances()` (el presupuesto lo aplica la reconstrucción del consumidor) | `operacion.Alcances`, `reportes.AlcancesPort` |
 
 **Bus y revocación.** `core` abre el bus por `BUS_DRIVER` (ver abajo) y reparte
 sus puertos: el `Publisher` y el `Subscriber` durables a los módulos que publican y
@@ -83,7 +85,6 @@ falten, no solo la primera):
 | `DB_OP_SOLICITUDES_URL` | `op_solicitudes` (módulo `solicitudes` de operacion; como las demás es obligatoria: sin ella `core` termina al arrancar, nombrando las variables que faltan) |
 | `DB_SVC_REPORTES_URL` | `svc_reportes` |
 | `DB_SVC_IDENTIDAD_URL` | `svc_identidad` |
-| `DB_SVC_MENSAJERIA_URL` | `svc_mensajeria` |
 
 Las bases se crean y migran antes, con `cmd/migrate` (ver «Bootstrap de base de
 datos»). `core` no aplica migraciones al arrancar.
@@ -130,6 +131,16 @@ arrancar si el transporte no responde:
 Detalle de cada variable en el README de `pf-pkg-platform-go` («Elegir el bus al
 arrancar»).
 
+Variable obligatoria de mensajeria (E0-T14, DEC-182):
+
+| Variable | Valor |
+|---|---|
+| `MENSAJERIA_BASE_URL` | **Obligatoria.** URL base del desplegable `mensajeria` (p. ej. `http://mensajeria:8080`). `core` no compone `mensajeria`: `bff` la llama por HTTP con `bffhttp.NewMensajeriaHTTP`, propaga el Bearer del usuario y aplica `bff.PresupuestoMensajeria` (2 s). Sin ella, o con un valor que no sea URL http/https con host y sin credenciales (`user:pass@`), `core` termina al arrancar con un error que nombra la variable |
+
+**Orden de despliegue:** `core` primero y `mensajeria` después. Los mensajes esperan en SQS y en `mensajeria.outbox` mientras `mensajeria` no está arriba (el `bff` responde 503 `degradado` en conversación); nada se pierde. Con `mensajeria` primero hay dos relays del outbox y las colas `mensajeria-*` se leen por competencia, también durante el rolling update de `core` mientras queden tareas viejas. `mensajeria` valida el JWT por sí misma: `JWT_AUDIENCE` y `JWT_ISSUER` deben ser compatibles en ambos procesos. Con `-tags devauth` los tokens stub no sirven contra una `mensajeria` real.
+
+**HTTPS (DEC-186).** `core` arma su servidor con `server.New` de `pf-pkg-platform-go` (desde v0.1.19), que con `HTTPS_ENABLED=true` sirve HTTPS con un certificado autofirmado en memoria (TLS 1.2 mínimo); vacío o `false` sirve HTTP, y cualquier otro valor hace fallar el arranque. Está pensado para ir detrás de un ALB que termina TLS. En AWS, las llamadas entre servicios (`MENSAJERIA_BASE_URL`, `PROCESAMIENTO_BASE_URL`) van por el listener interno `:9443` del ALB, con `*_BASE_URL` en `https://` (DEC-186 #3). Con HTTPS activo, el health check usa HTTPS sin validar el certificado (`curl -fsk https://localhost:8080/ready`).
+
 Variable opcional de tracking (DEC-159 corte C):
 
 | Variable | Valor |
@@ -143,13 +154,14 @@ SERVICE_NAME=core HTTP_ADDR=:8080 \
   IDENTIDAD_IDP=keycloak IDENTIDAD_KEYCLOAK_...=... \
   DB_SVC_CATALOGOS_URL=... DB_OP_VIAJES_URL=... DB_OP_ASIGNACION_URL=... \
   DB_OP_BITACORA_URL=... DB_OP_AUDITORIA_URL=... DB_OP_ROSTER_URL=... DB_OP_SOLICITUDES_URL=... \
-  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... DB_SVC_MENSAJERIA_URL=... \
+  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... \
+  MENSAJERIA_BASE_URL=http://localhost:8081 \
   go run ./cmd/core
 ```
 
 Un entorno local completo (Postgres, NATS y Keycloak 26.7.4 con un usuario demo
 por rol) lo levanta `scripts/gate-g2/entorno.sh` del repo umbral; `entorno.sh env`
-imprime todas estas variables.
+imprime las variables de bases y bus (`DB_SVC_MENSAJERIA_URL` incluida, que `core` ya no lee); `MENSAJERIA_BASE_URL` se agrega aparte.
 
 En desarrollo, con el stub de autenticación (`devauth`, DEC-049), no se necesitan
 `JWKS_URL`, `JWT_AUDIENCE` ni `JWT_ISSUER`, pero sí las de Keycloak. El login y el
@@ -161,7 +173,8 @@ SERVICE_NAME=core HTTP_ADDR=:8080 NATS_URL=nats://localhost:4222 \
   IDENTIDAD_IDP=keycloak IDENTIDAD_KEYCLOAK_...=... \
   DB_SVC_CATALOGOS_URL=... DB_OP_VIAJES_URL=... DB_OP_ASIGNACION_URL=... \
   DB_OP_BITACORA_URL=... DB_OP_AUDITORIA_URL=... DB_OP_ROSTER_URL=... DB_OP_SOLICITUDES_URL=... \
-  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... DB_SVC_MENSAJERIA_URL=... \
+  DB_SVC_REPORTES_URL=... DB_SVC_IDENTIDAD_URL=... \
+  MENSAJERIA_BASE_URL=http://localhost:8081 \
   go run -tags devauth ./cmd/core
 
 curl localhost:8080/health   # {"status":"ok"}
@@ -203,7 +216,7 @@ curl -H "Authorization: Bearer jefe_operativo@tenant-dev-alfa" localhost:8080/..
 El token es legible, pero los claims llevan UUID: el tenant es fijo por alias
 (`tenant-dev-alfa` = `00000000-0000-4000-8000-0000000000a1`, `tenant-dev-beta` =
 `...0b1`) y el sujeto se deriva del token, así que son estables entre arranques
-(operacion y mensajeria rechazan un tenant o sujeto que no sea UUID).
+(operacion rechaza un tenant o sujeto que no sea UUID).
 
 Una petición sin una identidad de desarrollo válida se rechaza igual que sin JWT
 (fallo cerrado). El stub **no emite alcance** (unidad/cliente): el alcance se
@@ -220,7 +233,7 @@ resuelve en servidor (DEC-053).
 
 ## CI
 
-`.github/workflows/ci.yml` (ramas `pf-core-m/-d/-q`) corre cuatro jobs:
+`.github/workflows/ci.yml` (ramas `pf-core-m/-d/-q`) corre tres jobs:
 
 - **build-test:** Postgres 17 y NATS JetStream; `go build` y `go vet` de producción,
   `go test -p 1`, build y tests con `-tags devauth` (falla si alguna prueba se
@@ -244,7 +257,7 @@ Los PR de promoción `-d → -q → -m` los gobierna el flujo de promoción del 
 
 `cmd/migrate` (dos corridas sobre una base vacía, grants y `search_path` de
 `op_solicitudes`) y el humo de `cmd/core` (solicitud → cotización → pago →
-aprobación → viaje y conversación; solo con `-tags devauth`) corren contra un
+aprobación → viaje; solo con `-tags devauth`; la conversación ya no nace en este proceso) corren contra un
 Postgres real. Sin `CORE_TEST_PG_ADMIN_URL` se saltan; el CI del repo las corre
 con un servicio Postgres y falla si no responde.
 

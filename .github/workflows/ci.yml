@@ -104,7 +104,7 @@ jobs:
           if grep -q -- '--- SKIP' test-devauth.log; then
             echo "ERROR: hay pruebas saltadas"; grep -- '--- SKIP' test-devauth.log; exit 1
           fi
-          for t in TestHumoSolicitudHastaViajeAprobadoYConversacion TestMigrateDosVecesYLlegaLoNuevo; do
+          for t in TestHumoSolicitudHastaViajeAprobado TestMigrateDosVecesYLlegaLoNuevo; do
             grep -q -- "--- PASS: $t " test-devauth.log || { echo "ERROR: $t no corrió o no pasó"; exit 1; }
           done
 

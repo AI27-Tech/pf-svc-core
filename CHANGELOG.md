@@ -1,15 +1,114 @@
 # CHANGELOG
 
-## 2026-12-21 [docs] — README al día con el estado de `-d`
+## 2026-12-23 14:30 [docs] — README al día con el estado de `-d`
 
-**Resumen:** El README describía cinco módulos, esperaba a ADR 32 y omitía `mensajeria`, `BUS_DRIVER`, `cmd/migrate` y `DB_SVC_MENSAJERIA_URL`.
+**Resumen:** El README seguía describiendo a `core` con `mensajeria` adentro (`DB_SVC_MENSAJERIA_URL`, `MENSAJERIA_DISPONIBLE_MINUTOS`, adaptador `bff → mensajeria`) y sin `BUS_DRIVER`, `cmd/migrate` ni HTTPS.
 
 **Cambios:**
-- Pasa a seis módulos (agrega `mensajeria`), con sus pools, y completa la tabla de adaptadores en proceso.
-- Documenta `BUS_DRIVER` y sus variables, `DB_SVC_MENSAJERIA_URL`, `cmd/migrate` (`DB_ADMIN_URL`) y el CI real.
-- Quita las versiones de módulos que envejecen, las esperas de ADR 32 y las brechas ya resueltas (revocación y bus).
+- `core` pasa a cinco módulos cableados (`mensajeria` es otro desplegable, E0-T14, DEC-182). Quita `DB_SVC_MENSAJERIA_URL` de las variables que lee `core`, el pool y el adaptador en proceso de `mensajeria`, y documenta `MENSAJERIA_BASE_URL` (obligatoria) y su orden de despliegue.
+- Documenta `BUS_DRIVER` y sus variables, `cmd/migrate` (`DB_ADMIN_URL`) y `HTTPS_ENABLED` con las llamadas entre servicios por el listener interno `:9443` del ALB (DEC-186).
+- Corrige el CI (tres jobs), quita las versiones de módulos que envejecen, las esperas de ADR 32 y las brechas ya resueltas.
 
 **Archivos modificados:**
+- `README.md`
+- `CHANGELOG.md`
+
+## 2026-12-23 13:50 — Sube `pf-svc-bff` a `v0.1.40`, `pf-svc-operacion` a `v0.1.27` y contratos a `v0.1.0-tracer.60`: destino, fecha y tracto en el listado del cliente
+
+**Para quién:** quien despliega `core` y el portal del cliente.
+
+**Resumen:** `pf-svc-operacion` `v0.1.27` (PR #132) devuelve el tracto vigente del viaje (`Viaje.tracto`) en `listarViajes` y `obtenerViaje`: el que capturó el cliente o, si la editó, el de la ficha técnica (DEC-167 #6, DEC-187 #3), y `crearViaje` ya guarda el tracto que manda Operación. `pf-svc-bff` `v0.1.40` (PR #157) lo pasa al listado (`ViajeResumen`, ambas audiencias) junto con los `destinos` (como `DestinoCliente`, sin `arribo`) y la `fecha_hora_servicio`, y agrega el `tracto` al seguimiento del cliente (contrato `tracer.60`, DEC-167 #9). Sigue sin enviarse la posición de la escolta al cliente (DEC-172 #5).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.39` a `v0.1.40`, `pf-svc-operacion` de `v0.1.26` a `v0.1.27` y `api-client-go` de `v0.1.0-tracer.59` a `v0.1.0-tracer.60`. Sin cascada de otros módulos AI27. Sin cambios de código. `operacion` `v0.1.27` trae además la plataforma `v0.1.18` (#128), por debajo de la `v0.1.19` que ya fija `core`.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
+## 2026-12-22 17:50 — Sube `pf-svc-bff` a `v0.1.39` y contratos a `v0.1.0-tracer.59`: datos del viaje en el seguimiento del cliente
+
+**Para quién:** quien despliega `core` y el portal del cliente.
+
+**Resumen:** `pf-svc-bff` `v0.1.39` (PR #150) llena en `seguirViaje` y `transicionarViajeCliente` el `origen`, los `destinos` (como `DestinoCliente`: `nombre`, `numero_envio`, `fecha_cita`, sin `arribo`) y la `fecha_hora_servicio` del viaje (contrato `tracer.59`, DEC-167 #9, DEC-187). Con esto el detalle del portal puede dejar de leer todo el listado (DT-42). Sigue sin enviarse la posición de la escolta al cliente (DEC-172 #5, desde `v0.1.38`).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.38` a `v0.1.39` y `api-client-go` de `v0.1.0-tracer.58` a `v0.1.0-tracer.59`. Sin cascada de otros módulos AI27. Sin cambios de código.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
+## 2026-12-22 17:30 — Sube `pf-svc-bff` a `v0.1.38`: el cliente deja de recibir la posición de la escolta (DEC-172 #5)
+
+**Para quién:** quien despliega `core`. **Urgente.**
+
+**Resumen:** `pf-svc-bff` `v0.1.38` (PR #151 del bff) deja de llamar a `procesamiento` para la audiencia Cliente y de llenar `posiciones` en `seguirViaje` y `transicionarViajeCliente`. Antes, `core` en `-m` (con `bff v0.1.37`) mandaba al portal del cliente la posición de la escolta (`lat`, `lon`, rumbo, velocidad, frescura, movimiento), lo que DEC-172 prohíbe.
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.37` a `v0.1.38`. Sin cascada: ningún otro módulo AI27 cambia. Sin cambios de código.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
+## 2026-12-22 16:00 — Sube `pf-pkg-platform-go` a `v0.1.19`: HTTPS opcional con `HTTPS_ENABLED=true` (DEC-186)
+
+**Resumen:** plataforma `v0.1.19` (tag sobre `38a1626` de `pf-platform-m`) hace que `server` sirva HTTPS cuando `HTTPS_ENABLED=true`, con certificado autofirmado en memoria y TLS 1.2 como mínimo. Sin la variable todo sigue en HTTP, así que este bump no cambia nada hasta que infraestructura la active. Sin cambios de código.
+
+**Cambios:**
+- `go.mod`, `go.sum`: plataforma `v0.1.18` a `v0.1.19`. `go mod tidy` no movió ningún otro módulo.
+- Sin renombres de constantes de enum: `go build ./...` limpio justo tras `go get`.
+
+**Para infraestructura (DEC-186):**
+- Con `HTTPS_ENABLED=true` el servicio sirve HTTPS autofirmado; el ALB termina TLS con su certificado y vuelve a cifrar hacia la tarea.
+- Las llamadas entre servicios van por el listener interno `:9443` del ALB, no por Service Connect. Por eso las variables `*_BASE_URL` deben ser `https://` al nombre del listener (las configura infraestructura).
+- El health check debe ir por HTTPS sin validar el certificado: `curl -fsk https://…/ready`.
+
+**Archivos modificados:**
+- `go.mod`
+- `go.sum`
+- `CHANGELOG.md`
+
+## 2026-12-22 14:05 — Sube `pf-svc-bff` a `v0.1.37` y el cliente de contratos a `tracer.58`: ruta de flota en vivo
+
+**Resumen:** `core` consume `pf-svc-bff v0.1.37` (tag sobre `04800aa` de `pf-bff-m`) y `api-client-go v0.1.0-tracer.58` (freeze). Las dos subidas van juntas porque el bff nuevo se compila contra el cliente nuevo.
+
+**Cambia el comportamiento:**
+- Ruta nueva `GET /api/v1/flota/estado-vivo` (bff PR #146), servida por el bff de `core`. El rol sin facultad recibe 403.
+- `DeTransporte` del bff cambia globalmente: sus errores ya no conservan la causa de `net/http`, así que los logs del bff dejan de traer la causa de transporte (por ejemplo, conexión rechazada).
+- El tracking de destino puede no traer aún la ruta de flota de `procesamiento`. En ese caso la flota responde `degradado` (503). `procesamiento` solo se promueve con la confirmación de Daniel (DT-45).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` `v0.1.36` a `v0.1.37`; `api-client-go` `tracer.56` a `tracer.58`. `go mod tidy` no movió ningún otro módulo de AI27 y `go build ./...` quedó limpio justo después (sin renombres de constantes de enum, `git-workflow.md` §8).
+- `ProcesamientoPort` del bff ganó `ListarEstadoVivoFlota`. En `cmd/core/main.go`, `procesamientoDesdeEnv` usa `bffhttp.NewProcesamientoHTTP`, que ya lo implementa; no hay otro implementador ni doble en las pruebas de `core`. Sin cambios de código.
+
+**Archivos modificados:**
+- `go.mod`
+- `go.sum`
+- `CHANGELOG.md`
+## 2026-12-21 18:05 — `core` sin `mensajeria`: `bff → mensajeria` por HTTP (E0-T14 paso 2)
+
+**Resumen:** `core` deja de componer `mensajeria` en proceso (ADR 17, DEC-182). `mensajeria` corre solo como su desplegable (`cmd/mensajeria`) y el `bff` de `core` la llama con `bffhttp.NewMensajeriaHTTP`, que propaga el Bearer del usuario. Queda un solo relay de outbox de `mensajeria` y `core` ya no abre sus consumidores. Sube `pf-svc-bff` de `v0.1.35` a `v0.1.36`: el adaptador HTTP resuelve viaje → conversación para el portal cliente y manda 502/503/504 de `mensajeria` a `degradado` (bff PR #141).
+
+**Cambios:**
+- `cmd/core/main.go`: se quita `mensajeria.New`, el pool `svc_mensajeria` (`DB_SVC_MENSAJERIA_URL`), `MENSAJERIA_DISPONIBLE_MINUTOS` y el módulo de la lista de módulos. `mensajeriaDesdeEnv` lee `MENSAJERIA_BASE_URL` (obligatoria; error fijo que nombra la variable y no filtra el valor) y construye el adaptador HTTP del `bff` (presupuesto `bff.PresupuestoMensajeria`).
+- `internal/adapters`: se borran `bff_mensajeria.go` y su prueba (adaptador en proceso, sin uso). `bff_emergencias_por_id.go` pasa a `bff_detalle_reaccion.go` y conserva solo las lecturas de operacion y catalogos.
+- `cmd/core/wiring_test.go`: `mensajeria-alcance` sale de los workers esperados; la prueba de consumidores de `mensajeria` se cambia por `TestCoreNoAbreWorkersDeMensajeria`; nueva `TestMensajeriaDesdeEnv` (incluye URLs con credenciales y comprueba que el error no las repite).
+- `cmd/core/humo_integration_test.go`: el humo ya no verifica la conversación (pasos 6 a 8); esa cobertura pasa al arnés manual de dos procesos. En CI queda `TestMensajeriaHTTPPropagaBearer`: el adaptador de `core` llama a un `httptest` que simula `mensajeria`, con la ruta del contrato y el Bearer del usuario.
+- `go.mod`, `go.sum`: `pf-svc-bff` `v0.1.35` a `v0.1.36`. `go mod tidy` no movió otro módulo de AI27 y `go build ./...` quedó limpio justo después (sin renombres de constantes de enum).
+- `README.md`: `MENSAJERIA_BASE_URL` y arista `mensajeria → identidad` fuera de la tabla en proceso.
+- `cmd/migrate` no cambia: sigue aplicando las migraciones de `mensajeria` (bootstrap de base). `go.mod` sigue requiriendo `pf-svc-mensajeria` solo por `migrations`.
+
+**Despliegue:** orden seguro, `core` primero y `mensajeria` después. Con `core` nuevo y `mensajeria` aún sin desplegar, el `bff` responde 503 `degradado` en conversación y emergencias, y los mensajes esperan en SQS y en `mensajeria.outbox` sin perderse. Con `mensajeria` primero y `core` viejo vivo hay dos relays del outbox y las cinco colas se leen por competencia; lo mismo pasa durante el rolling update de `core` mientras queden tareas viejas, así que debe terminar (sin tareas viejas) antes de levantar `mensajeria`. `core` nuevo exige `MENSAJERIA_BASE_URL` (sin ella no arranca y ECS conserva las tareas viejas) y deja de leer las colas `mensajeria-conversacion-habilitada`, `mensajeria-conversacion-cerrada`, `mensajeria-conversacion-solicitud`, `mensajeria-roles` y `mensajeria-alcance`, que pasan a `cmd/mensajeria`.
+
+**Cambia el comportamiento:** con `mensajeria` caída, el `bff` de `core` responde 503 `degradado` en conversación, bandeja y emergencias, y `core` sigue vivo. `MENSAJERIA_BASE_URL` es obligatoria; `DB_SVC_MENSAJERIA_URL` y `MENSAJERIA_DISPONIBLE_MINUTOS` ya no se leen. `mensajeriaDesdeEnv` rechaza URLs con credenciales (`user:pass@`). `mensajeria` valida el JWT por sí misma: necesita `JWT_AUDIENCE` y `JWT_ISSUER` compatibles con los tokens que acepta `core`. Con `-tags devauth` los tokens stub no sirven contra una `mensajeria` real.
+
+**Prueba real (bff v0.1.36 + `cmd/mensajeria` de `pf-msg-m`):** con la conversación sembrada por `viaje.mensajeria_habilitada`, un Cliente dueño obtiene 200 en `GET /viajes/{id}/conversacion` (el bff resuelve y llama a `/conversaciones/{conversacion_id}` con su Bearer); otro Cliente y un viaje inexistente reciben el mismo 404; con `mensajeria` apagada el Cliente y el interno reciben 503 `degradado` (con un proxy que contesta 502 y con conexión rechazada); un JWT interno obtiene 200 en `GET /conversaciones/{conversacion_id}`. Con el pin `v0.1.35` el mismo paso da 404.
+
+**Archivos modificados:**
+- `go.mod`
+- `go.sum`
+- `cmd/core/main.go`
+- `cmd/core/wiring_test.go`
+- `cmd/core/humo_integration_test.go`
+- `internal/adapters/bff_mensajeria.go` (eliminado)
+- `internal/adapters/bff_mensajeria_test.go` (eliminado)
+- `internal/adapters/bff_detalle_reaccion.go` (antes `bff_emergencias_por_id.go`)
 - `README.md`
 - `CHANGELOG.md`
 

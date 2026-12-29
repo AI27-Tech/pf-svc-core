@@ -3,8 +3,6 @@
 package main
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -17,10 +15,12 @@ import (
 
 // Claves de entorno del verificador JWT de producción, junto a JWKS_URL de
 // platform-go. Con Keycloak: aud = la audiencia que emite el mapper del realm
-// (ai27-internal) e iss = la URL del realm (p. ej. https://auth.../realms/ai27).
+// (ai27-internal) e iss = la URL del realm. Con Cognito: aud = el ID del cliente
+// del bff (DEC-188 #2) e iss = https://cognito-idp.<región>.amazonaws.com/<pool>.
 const (
 	envJWTAudience = "JWT_AUDIENCE"
 	envJWTIssuer   = "JWT_ISSUER"
+	envIDP         = "IDENTIDAD_IDP"
 )
 
 // construirAutenticador devuelve el verificador JWT real de la plataforma
@@ -42,25 +42,12 @@ func construirAutenticador(cfg *config.Config) (auth.Authenticator, identidad.To
 	if len(faltan) > 0 {
 		return nil, nil, fmt.Errorf("core: faltan %s (obligatorias en producción, sin -tags devauth)", strings.Join(faltan, ", "))
 	}
-	v := verificadorConEmisor{Authenticator: auth.NewVerifier(cfg.JWKSURL, aud, 0), emisor: iss}
+	opts := []auth.Opcion{auth.ConEmisor(iss)}
+	if os.Getenv(envIDP) == "cognito" {
+		// Cognito firma con la misma clave el ID token y el access token, y los
+		// dos traen el cliente: solo el access token autoriza (DEC-188 #2).
+		opts = append(opts, auth.ConTokenUseAccess())
+	}
+	v := auth.NewVerifier(cfg.JWKSURL, aud, 0, opts...)
 	return v, adapters.NewTokensIdentidad(v), nil
-}
-
-// verificadorConEmisor rechaza el token cuyo `iss` no es el emisor esperado.
-// shortcut: auth.Verifier de platform-go v0.1.9 no valida `iss`; mover esta
-// guarda a platform-go cuando su verificador la ofrezca.
-type verificadorConEmisor struct {
-	auth.Authenticator
-	emisor string
-}
-
-func (v verificadorConEmisor) VerifyToken(ctx context.Context, token string) (*auth.Claims, error) {
-	c, err := v.Authenticator.VerifyToken(ctx, token)
-	if err != nil {
-		return nil, err
-	}
-	if iss, _ := c.Raw["iss"].(string); iss != v.emisor {
-		return nil, errors.New("auth: emisor del token inesperado")
-	}
-	return c, nil
 }

@@ -97,7 +97,7 @@ imprimir valores. Cada secreto acepta también la forma `_FILE` (archivo montado
 
 | Variable | Valor |
 |---|---|
-| `IDENTIDAD_IDP` | `keycloak` |
+| `IDENTIDAD_IDP` | `keycloak` (desarrollo local) o `cognito` (AWS, DEC-188) |
 | `IDENTIDAD_KEYCLOAK_TOKEN_URL` | `<realm>/protocol/openid-connect/token` (`_REFRESH_URL` opcional, por omisión la misma) |
 | `IDENTIDAD_KEYCLOAK_ADMIN_SESSIONS_URL`, `_ADMIN_USERS_URL`, `_ADMIN_GROUPS_URL` | `<base>/admin/realms/ai27/{sessions,users,groups}` |
 | `IDENTIDAD_KEYCLOAK_CLIENT_ID` / `_CLIENT_SECRET` | cliente del grant directo (`ai27-login`) |
@@ -110,14 +110,26 @@ La administración de usuarios del bff (tracer.40) usa la cuenta `ADMIN_CLIENT_*
 Keycloak (`identidad.IDPAdminDe`). No hay variables nuevas. Si esa cuenta no tiene
 `manage-users`, el alta, la edición, la (re)activación y el cambio de rol fallan
 contra Keycloak; las lecturas, el alcance y las organizaciones no dependen de ella.
+
+Con `IDENTIDAD_IDP=cognito` (AWS) las variables son las de `idpconfig`:
+`IDENTIDAD_COGNITO_USER_POOL_ID`, `IDENTIDAD_COGNITO_CLIENT_ID` (el cliente del
+`bff`, el mismo de `JWT_AUDIENCE`, DEC-188 #2), `IDENTIDAD_COGNITO_REGION`
+(opcional) e `IDENTIDAD_COGNITO_TIMEOUT`. Las credenciales salen del rol de la
+tarea, con los permisos de E4-T13 (`cognito-idp:Admin*` del adaptador y
+`ListUsers`). La administración de usuarios también la devuelve
+`identidad.IDPAdminDe`.
 En producción (sin tag), `core` usa el verificador JWT real, que valida firma
 contra el JWKS, expiración, `aud` e `iss`, y exige las tres variables:
 
-| Variable | Con Keycloak |
-|---|---|
-| `JWKS_URL` | `<realm>/protocol/openid-connect/certs` |
-| `JWT_AUDIENCE` | `ai27-internal` (mapper de audiencia del realm) |
-| `JWT_ISSUER` | `<realm>`, p. ej. `https://auth.<dominio>/realms/ai27` |
+| Variable | Con Keycloak | Con Cognito |
+|---|---|---|
+| `JWKS_URL` | `<realm>/protocol/openid-connect/certs` | `https://cognito-idp.<región>.amazonaws.com/<pool>/.well-known/jwks.json` |
+| `JWT_AUDIENCE` | `ai27-internal` (mapper de audiencia del realm) | ID del cliente del `bff` |
+| `JWT_ISSUER` | `<realm>`, p. ej. `https://auth.<dominio>/realms/ai27` | `https://cognito-idp.<región>.amazonaws.com/<pool>` |
+
+El emisor lo valida `auth.ConEmisor`. Con `IDENTIDAD_IDP=cognito`, el verificador
+además exige `token_use = access` (`auth.ConTokenUseAccess`): el ID token de
+Cognito trae el mismo cliente y no autoriza.
 
 Bus de eventos (ADR 29 y 37). `BUS_DRIVER` elige el transporte; `core` falla al
 arrancar si el transporte no responde:

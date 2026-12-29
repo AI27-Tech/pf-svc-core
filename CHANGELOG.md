@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-29 — `core` acepta Cognito como IdP (E4-T10, E4-T12, DEC-188)
+
+**Para quién:** el despliegue de `argos-dev`, donde la tarea de `core` tiene `IDENTIDAD_IDP=cognito` y hoy no arranca (`valor no aceptado`).
+
+**Cambios:**
+- `cmd/core/idp.go`: `construirIDP` acepta `IDENTIDAD_IDP=cognito` y arma el adaptador con `identidad.NewIDPCognito`; Keycloak sigue para desarrollo local. `IDPAdminDe` devuelve la administración de Cognito (E4-T11).
+- `cmd/core/auth_prod.go`: el emisor lo valida `auth.ConEmisor` de `platform-go` y se borra el envoltorio `verificadorConEmisor` (era un atajo hasta que `platform-go` lo ofreciera). Con Cognito, el verificador exige `token_use = access` (`auth.ConTokenUseAccess`, DEC-188 #2).
+- Pruebas: `TestAutenticadorPorIdP` firma tokens contra un JWKS de prueba (Keycloak sin `token_use` pasa; con Cognito el ID token y el de otro pool se rechazan) y `TestConstruirIDPConCognito`.
+- `go.mod`: `pf-svc-identidad` y `pf-pkg-platform-go` a sus versiones con Cognito.
+- `README.md`: variables de Cognito.
+
 ## 2026-12-23 14:30 [docs] — README al día con el estado de `-d`
 
 **Resumen:** El README seguía describiendo a `core` con `mensajeria` adentro (`DB_SVC_MENSAJERIA_URL`, `MENSAJERIA_DISPONIBLE_MINUTOS`, adaptador `bff → mensajeria`) y sin `BUS_DRIVER`, `cmd/migrate` ni HTTPS.

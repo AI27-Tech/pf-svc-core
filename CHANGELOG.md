@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-30 12:30 — Sube `pf-svc-bff` a `v0.1.41` y contratos a `v0.1.0-tracer.61`: el seguimiento del cliente deja de traer la clave `posicion` (DEC-172 #5)
+
+**Para quién:** quien despliega `core` y el portal del cliente.
+
+**Resumen:** `pf-svc-bff` `v0.1.41` (PR #161) adopta el contrato `tracer.61`, que retira `ViajeSeguimiento.posicion` y `posiciones` y los esquemas `PosicionCliente` y `PosicionEscoltaCliente`. El `bff` ya no los llenaba desde `v0.1.38`, pero con `tracer.60` la respuesta de `seguirViaje` todavía llevaba la clave `posicion` en `null`. Con este cambio la clave deja de salir. Quien no leyera esos campos no cambia nada. El gate G2 lo detectaba (C2b).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.40` a `v0.1.41` y `api-client-go` de `v0.1.0-tracer.60` a `v0.1.0-tracer.61`. Sin cascada de otros módulos AI27. Sin cambios de código.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
 ## 2026-12-29 — `core` acepta Cognito como IdP (E4-T10, E4-T12, DEC-188)
 
 **Para quién:** el despliegue de `argos-dev`, donde la tarea de `core` tiene `IDENTIDAD_IDP=cognito` y hoy no arranca (`valor no aceptado`).

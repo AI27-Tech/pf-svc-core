@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## 2026-12-30 12:30 — Sube `pf-svc-bff` a `v0.1.41` y contratos a `v0.1.0-tracer.61`: el seguimiento del cliente deja de traer la clave `posicion` (DEC-172 #5)
+
+**Para quién:** quien despliega `core` y el portal del cliente.
+
+**Resumen:** `pf-svc-bff` `v0.1.41` (PR #161) adopta el contrato `tracer.61`, que retira `ViajeSeguimiento.posicion` y `posiciones` y los esquemas `PosicionCliente` y `PosicionEscoltaCliente`. El `bff` ya no los llenaba desde `v0.1.38`, pero con `tracer.60` la respuesta de `seguirViaje` todavía llevaba la clave `posicion` en `null`. Con este cambio la clave deja de salir. Quien no leyera esos campos no cambia nada. El gate G2 lo detectaba (C2b).
+
+**Cambios:**
+- `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.40` a `v0.1.41` y `api-client-go` de `v0.1.0-tracer.60` a `v0.1.0-tracer.61`. Sin cascada de otros módulos AI27. Sin cambios de código.
+
+**Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
+## 2026-12-29 — `core` acepta Cognito como IdP (E4-T10, E4-T12, DEC-188)
+
+**Para quién:** el despliegue de `argos-dev`, donde la tarea de `core` tiene `IDENTIDAD_IDP=cognito` y hoy no arranca (`valor no aceptado`).
+
+**Cambios:**
+- `cmd/core/idp.go`: `construirIDP` acepta `IDENTIDAD_IDP=cognito` y arma el adaptador con `identidad.NewIDPCognito`; Keycloak sigue para desarrollo local. `IDPAdminDe` devuelve la administración de Cognito (E4-T11).
+- `cmd/core/auth_prod.go`: el emisor lo valida `auth.ConEmisor` de `platform-go` y se borra el envoltorio `verificadorConEmisor` (era un atajo hasta que `platform-go` lo ofreciera). Con Cognito, el verificador exige `token_use = access` (`auth.ConTokenUseAccess`, DEC-188 #2).
+- Pruebas: `TestAutenticadorPorIdP` firma tokens contra un JWKS de prueba (Keycloak sin `token_use` pasa; con Cognito el ID token y el de otro pool se rechazan) y `TestConstruirIDPConCognito`.
+- `go.mod`: `pf-svc-identidad` y `pf-pkg-platform-go` a sus versiones con Cognito.
+- `README.md`: variables de Cognito.
+
+## 2026-12-23 14:30 [docs] — README al día con el estado de `-d`
+
+**Resumen:** El README seguía describiendo a `core` con `mensajeria` adentro (`DB_SVC_MENSAJERIA_URL`, `MENSAJERIA_DISPONIBLE_MINUTOS`, adaptador `bff → mensajeria`) y sin `BUS_DRIVER`, `cmd/migrate` ni HTTPS.
+
+**Cambios:**
+- `core` pasa a cinco módulos cableados (`mensajeria` es otro desplegable, E0-T14, DEC-182). Quita `DB_SVC_MENSAJERIA_URL` de las variables que lee `core`, el pool y el adaptador en proceso de `mensajeria`, y documenta `MENSAJERIA_BASE_URL` (obligatoria) y su orden de despliegue.
+- Documenta `BUS_DRIVER` y sus variables, `cmd/migrate` (`DB_ADMIN_URL`) y `HTTPS_ENABLED` con las llamadas entre servicios por el listener interno `:9443` del ALB (DEC-186).
+- Corrige el CI (tres jobs), quita las versiones de módulos que envejecen, las esperas de ADR 32 y las brechas ya resueltas.
+
+**Archivos modificados:**
+- `README.md`
+- `CHANGELOG.md`
+
 ## 2026-12-23 13:50 — Sube `pf-svc-bff` a `v0.1.40`, `pf-svc-operacion` a `v0.1.27` y contratos a `v0.1.0-tracer.60`: destino, fecha y tracto en el listado del cliente
 
 **Para quién:** quien despliega `core` y el portal del cliente.

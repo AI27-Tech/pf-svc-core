@@ -48,6 +48,23 @@ func TestConstruirIDPConKeycloak(t *testing.T) {
 	}
 }
 
+func TestConstruirIDPConCognito(t *testing.T) {
+	env := map[string]string{
+		"IDENTIDAD_IDP":                  "cognito",
+		"IDENTIDAD_COGNITO_USER_POOL_ID": "us-east-1_pool",
+		"IDENTIDAD_COGNITO_CLIENT_ID":    "cliente-bff",
+		"IDENTIDAD_COGNITO_REGION":       "us-east-1",
+		"IDENTIDAD_COGNITO_TIMEOUT":      "5s",
+	}
+	p, err := construirIDP(lookupDe(env), os.ReadFile)
+	if err != nil || p == nil {
+		t.Fatalf("construirIDP con Cognito = %v, %v", p, err)
+	}
+	if identidad.IDPAdminDe(p) == nil {
+		t.Error("con Cognito, IDPAdminDe debe devolver la administración (E4-T11)")
+	}
+}
+
 func TestConstruirIDPFallaSinKeycloak(t *testing.T) {
 	sinSeleccion := entornoKeycloak()
 	delete(sinSeleccion, "IDENTIDAD_IDP")
@@ -60,7 +77,8 @@ func TestConstruirIDPFallaSinKeycloak(t *testing.T) {
 		env    map[string]string
 		debe   []string // fragmentos que el error debe nombrar
 	}{
-		{"sin IDENTIDAD_IDP (memoria)", sinSeleccion, []string{"IDENTIDAD_IDP=keycloak"}},
+		{"sin IDENTIDAD_IDP (memoria)", sinSeleccion, []string{"IDENTIDAD_IDP=keycloak o cognito"}},
+		{"cognito incompleto", map[string]string{"IDENTIDAD_IDP": "cognito"}, []string{"IDENTIDAD_COGNITO_USER_POOL_ID", "IDENTIDAD_COGNITO_CLIENT_ID"}},
 		{"keycloak incompleto", incompleto, []string{"IDENTIDAD_KEYCLOAK_TOKEN_URL", "IDENTIDAD_KEYCLOAK_CLIENT_SECRET"}},
 	}
 	for _, c := range casos {

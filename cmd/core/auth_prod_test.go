@@ -4,11 +4,19 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/AI27-Tech/pf-pkg-platform-go/auth"
 	"github.com/AI27-Tech/pf-pkg-platform-go/config"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 func TestConstruirAutenticadorExigeJWKSAudienciaYEmisor(t *testing.T) {
@@ -34,33 +42,64 @@ func TestConstruirAutenticadorCompleto(t *testing.T) {
 	}
 }
 
-// claimsFijos es un verificador interno que acepta todo con los claims dados.
-type claimsFijos map[string]any
-
-func (c claimsFijos) VerifyToken(context.Context, string) (*auth.Claims, error) {
-	return &auth.Claims{Subject: "u1", Raw: c}, nil
-}
-
-func TestVerificadorConEmisor(t *testing.T) {
-	const emisor = "http://kc/realms/ai27"
+// TestAutenticadorPorIdP verifica, con tokens firmados contra un JWKS de
+// prueba, que el verificador de producción exige el emisor y, con Cognito,
+// solo acepta el access token (DEC-188 #2), sin romper los tokens de Keycloak.
+func TestAutenticadorPorIdP(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwks := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
+			"kid": "k1", "kty": "RSA", "alg": "RS256",
+			"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
+			"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()),
+		}}})
+	}))
+	t.Cleanup(jwks.Close)
+	firmar := func(c jwt.MapClaims) string {
+		c["exp"] = time.Now().Add(time.Hour).Unix()
+		c["sub"], c["rol"] = "u1", "monitorista"
+		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)
+		tok.Header["kid"] = "k1"
+		s, err := tok.SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	const (
+		issKC  = "http://kc/realms/ai27"
+		issCog = "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_pool"
+	)
 	casos := []struct {
-		nombre string
-		raw    claimsFijos
-		acepta bool
+		nombre, idp, aud, iss string
+		claims                jwt.MapClaims
+		acepta                bool
 	}{
-		{"iss esperado", claimsFijos{"iss": emisor}, true},
-		{"iss de otro realm", claimsFijos{"iss": "http://kc/realms/master"}, false},
-		{"sin iss", claimsFijos{}, false},
+		{"keycloak sin token_use", "keycloak", "ai27-internal", issKC, jwt.MapClaims{"aud": "ai27-internal", "iss": issKC}, true},
+		{"keycloak de otro realm", "keycloak", "ai27-internal", issKC, jwt.MapClaims{"aud": "ai27-internal", "iss": "http://kc/realms/master"}, false},
+		{"cognito access token", "cognito", "cliente-bff", issCog, jwt.MapClaims{"aud": "cliente-bff", "iss": issCog, "token_use": "access"}, true},
+		{"cognito ID token", "cognito", "cliente-bff", issCog, jwt.MapClaims{"aud": "cliente-bff", "iss": issCog, "token_use": "id"}, false},
+		{"cognito sin token_use", "cognito", "cliente-bff", issCog, jwt.MapClaims{"aud": "cliente-bff", "iss": issCog}, false},
+		{"cognito de otro pool", "cognito", "cliente-bff", issCog, jwt.MapClaims{"aud": "cliente-bff", "iss": issCog + "x", "token_use": "access"}, false},
 	}
 	for _, c := range casos {
 		t.Run(c.nombre, func(t *testing.T) {
-			v := verificadorConEmisor{Authenticator: c.raw, emisor: emisor}
-			claims, err := v.VerifyToken(context.Background(), "tok")
-			if c.acepta && (err != nil || claims.Subject != "u1") {
-				t.Fatalf("se esperaba aceptar: %v", err)
+			t.Setenv(envIDP, c.idp)
+			t.Setenv(envJWTAudience, c.aud)
+			t.Setenv(envJWTIssuer, c.iss)
+			a, _, err := construirAutenticador(&config.Config{JWKSURL: jwks.URL})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = a.VerifyToken(context.Background(), firmar(c.claims))
+			if c.acepta && err != nil {
+				t.Fatalf("debió aceptar: %v", err)
 			}
 			if !c.acepta && err == nil {
-				t.Fatal("se esperaba rechazo por iss")
+				t.Fatal("debió rechazar")
 			}
 		})
 	}

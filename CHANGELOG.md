@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 2026-12-28 19:30 — Sube `pf-svc-bff` a `v0.1.41` y contratos a `v0.1.0-tracer.61`: el seguimiento del cliente deja de traer la clave `posicion` (DEC-172 #5)
+## 2026-12-30 12:30 — Sube `pf-svc-bff` a `v0.1.41` y contratos a `v0.1.0-tracer.61`: el seguimiento del cliente deja de traer la clave `posicion` (DEC-172 #5)
 
 **Para quién:** quien despliega `core` y el portal del cliente.
 
@@ -10,6 +10,17 @@
 - `go.mod`, `go.sum`: `pf-svc-bff` de `v0.1.40` a `v0.1.41` y `api-client-go` de `v0.1.0-tracer.60` a `v0.1.0-tracer.61`. Sin cascada de otros módulos AI27. Sin cambios de código.
 
 **Verificación:** `go build`, `go vet` (también `-tags devauth` y `-tags nats`) y `go test ./...` sin DB.
+
+## 2026-12-29 — `core` acepta Cognito como IdP (E4-T10, E4-T12, DEC-188)
+
+**Para quién:** el despliegue de `argos-dev`, donde la tarea de `core` tiene `IDENTIDAD_IDP=cognito` y hoy no arranca (`valor no aceptado`).
+
+**Cambios:**
+- `cmd/core/idp.go`: `construirIDP` acepta `IDENTIDAD_IDP=cognito` y arma el adaptador con `identidad.NewIDPCognito`; Keycloak sigue para desarrollo local. `IDPAdminDe` devuelve la administración de Cognito (E4-T11).
+- `cmd/core/auth_prod.go`: el emisor lo valida `auth.ConEmisor` de `platform-go` y se borra el envoltorio `verificadorConEmisor` (era un atajo hasta que `platform-go` lo ofreciera). Con Cognito, el verificador exige `token_use = access` (`auth.ConTokenUseAccess`, DEC-188 #2).
+- Pruebas: `TestAutenticadorPorIdP` firma tokens contra un JWKS de prueba (Keycloak sin `token_use` pasa; con Cognito el ID token y el de otro pool se rechazan) y `TestConstruirIDPConCognito`.
+- `go.mod`: `pf-svc-identidad` y `pf-pkg-platform-go` a sus versiones con Cognito.
+- `README.md`: variables de Cognito.
 
 ## 2026-12-23 14:30 [docs] — README al día con el estado de `-d`
 
